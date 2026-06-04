@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { auth, db } from '../lib/firebase';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore'; // ✅ Tambahkan getDoc
 import { Mail, Lock, User, Phone, ArrowRight, ShieldCheck } from 'lucide-react';
-import { useLanguage } from '../context/LanguageContext'; // ✅ Import Context Bahasa
+import { useLanguage } from '../context/LanguageContext'; 
 
 const Register = () => {
-  const { currentLang } = useLanguage(); // ✅ Ambil bahasa yang sedang aktif
+  const { currentLang } = useLanguage(); 
   
   const [formData, setFormData] = useState({ nama: '', email: '', wa: '', password: '' });
   const [confirmPassword, setConfirmPassword] = useState(''); 
@@ -14,8 +14,9 @@ const Register = () => {
   const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
-  // --- KAMUS BAHASA LOKAL ---
-  const text = {
+  // ✅ 1. Siapkan Teks Cadangan (Default) 
+  // Jika Firebase lemot atau data kosong, web tidak akan error
+  const defaultText = {
     ID: {
       title: "Buat Akun Gerbang Digital",
       sub: "Daftar sekarang untuk mengakses Modul Gratis.",
@@ -50,9 +51,36 @@ const Register = () => {
     }
   };
 
-  // Tentukan kamus mana yang dipakai (Default ID)
+  // ✅ 2. State untuk menampung teks dari Firebase
+  const [textData, setTextData] = useState<any>(defaultText);
+
+  // ✅ 3. Fungsi Menarik Data Teks dari Firebase
+  useEffect(() => {
+    const fetchRegistrationText = async () => {
+      try {
+        const docRef = doc(db, "settings", "registration_text");
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+          const dbData = docSnap.data();
+          // Kita gabungkan data dari Firebase dengan data default
+          // Agar kalau di Firebase cuma diisi "title", sisanya tetap pakai bahasa default
+          setTextData({
+            ID: { ...defaultText.ID, ...(dbData.ID || {}) },
+            EN: { ...defaultText.EN, ...(dbData.EN || {}) }
+          });
+        }
+      } catch (error) {
+        console.error("Gagal menarik teks registrasi dari Firebase:", error);
+      }
+    };
+
+    fetchRegistrationText();
+  }, []);
+
+  // ✅ 4. Tentukan bahasa yang dipakai
   const lang = currentLang === 'EN' ? 'EN' : 'ID';
-  const t = text[lang];
+  const t = textData[lang];
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +88,6 @@ const Register = () => {
     setMessage('');
     setIsSuccess(false);
 
-    // Validasi Password Cocok
     if (formData.password !== confirmPassword) {
       setMessage(t.errNotMatch);
       setLoading(false);
@@ -112,30 +139,76 @@ const Register = () => {
           </div>
         )}
 
-        <form onSubmit={handleRegister} className="space-y-4">
+        <form onSubmit={handleRegister} className="space-y-4" autoComplete="off">
+          
           <div className="relative">
             <User className="absolute left-4 top-3.5 text-slate-400" size={18} />
-            <input type="text" required placeholder={t.namePlaceholder} value={formData.nama} onChange={(e) => setFormData({...formData, nama: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            <input 
+              type="text" 
+              name="register_name" 
+              autoComplete="off"   
+              required 
+              placeholder={t.namePlaceholder} 
+              value={formData.nama} 
+              onChange={(e) => setFormData({...formData, nama: e.target.value})} 
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" 
+            />
           </div>
           
           <div className="relative">
             <Mail className="absolute left-4 top-3.5 text-slate-400" size={18} />
-            <input type="email" required placeholder={t.emailPlaceholder} value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            <input 
+              type="email" 
+              name="register_email_address" 
+              autoComplete="off"            
+              required 
+              placeholder={t.emailPlaceholder} 
+              value={formData.email} 
+              onChange={(e) => setFormData({...formData, email: e.target.value})} 
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" 
+            />
           </div>
 
           <div className="relative">
             <Phone className="absolute left-4 top-3.5 text-slate-400" size={18} />
-            <input type="text" required placeholder={t.waPlaceholder} value={formData.wa} onChange={(e) => setFormData({...formData, wa: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            <input 
+              type="text" 
+              name="register_whatsapp" 
+              autoComplete="off"
+              required 
+              placeholder={t.waPlaceholder} 
+              value={formData.wa} 
+              onChange={(e) => setFormData({...formData, wa: e.target.value})} 
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" 
+            />
           </div>
 
           <div className="relative">
             <Lock className="absolute left-4 top-3.5 text-slate-400" size={18} />
-            <input type="password" required placeholder={t.passPlaceholder} value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            <input 
+              type="password" 
+              name="register_new_password" 
+              autoComplete="new-password"  
+              required 
+              placeholder={t.passPlaceholder} 
+              value={formData.password} 
+              onChange={(e) => setFormData({...formData, password: e.target.value})} 
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" 
+            />
           </div>
 
           <div className="relative">
             <ShieldCheck className="absolute left-4 top-3.5 text-slate-400" size={18} />
-            <input type="password" required placeholder={t.confirmPlaceholder} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            <input 
+              type="password" 
+              name="register_confirm_password" 
+              autoComplete="new-password"  
+              required 
+              placeholder={t.confirmPlaceholder} 
+              value={confirmPassword} 
+              onChange={(e) => setConfirmPassword(e.target.value)} 
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 pl-12 pr-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" 
+            />
           </div>
 
           <button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-cyan-500/50 transition-all flex justify-center items-center gap-2 mt-4 hover:scale-[1.02] active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed">
