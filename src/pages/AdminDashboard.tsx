@@ -19,9 +19,10 @@ import {
   PlayCircle, FileText, Link, BookOpen, Edit, Sparkles, Wallet, Zap
 } from 'lucide-react';
 
-// --- ✅ GRAFIK BATANG GANDA (MERAH & HIJAU) REAL-TIME ---
+// --- ✅ GRAFIK BATANG PRO (SKALA DINAMIS & ANTI-MENTOK) ---
 const SalesChart = ({ paidData = [0,0,0,0,0,0,0], unpaidData = [0,0,0,0,0,0,0] }: { paidData?: number[], unpaidData?: number[] }) => {
-  const maxVal = Math.max(...paidData.map((p, i) => p + unpaidData[i]), 1); 
+  // Menambahkan batas minimal (misal 5) agar jika pendaftar baru 1, grafiknya tidak mentok ke atap
+  const maxVal = Math.max(...paidData.map((p, i) => p + unpaidData[i]), 5); 
   
   return (
     <div className="flex items-end justify-between h-56 gap-2 md:gap-4 mt-6 px-2">
@@ -58,7 +59,8 @@ const SalesChart = ({ paidData = [0,0,0,0,0,0,0], unpaidData = [0,0,0,0,0,0,0] }
                   className="w-full bg-gradient-to-t from-emerald-600 to-emerald-400 relative flex items-center justify-center transition-all duration-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]" 
                   style={{ 
                     height: `${paidHeight}%`, 
-                    borderTopLeftRadius: unpaid === 0 ? '0.25rem' : '0', borderTopRightRadius: unpaid === 0 ? '0.25rem' : '0'
+                    borderTopLeftRadius: unpaid === 0 ? '0.25rem' : '0', borderTopRightRadius: unpaid === 0 ? '0.25rem' : '0',
+                    borderBottomLeftRadius: '0.25rem', borderBottomRightRadius: '0.25rem'
                   }}
                 >
                    <span className="text-[10px] md:text-xs font-black text-white drop-shadow-md">{paid}</span>
@@ -115,6 +117,7 @@ const AdminDashboard = () => {
     }
   }, [user, loading, refreshKey]);
 
+  // --- ✅ MESIN PENGOLAH DATA KELAS ENTERPRISE ---
   const fetchAllRealData = async () => {
     setIsFetching(true);
 
@@ -139,30 +142,49 @@ const AdminDashboard = () => {
       tempProducts = prodSnap.docs.map(doc => doc.data());
     } catch (e) { console.error("Gagal load products:", e); }
 
+    // Hitung Pemasukan Murni
     const realBuyers = tempMembers.filter((m: any) => m.status_bayar === 'lunas');
     const hargaPaketVIP = 890000; 
     const realRevenue = realBuyers.length * hargaPaketVIP;
 
+    // --- ALGORITMA RADAR TANGGAL (ANTI-MUBASIR) ---
     const paidCounts = [0, 0, 0, 0, 0, 0, 0];
     const unpaidCounts = [0, 0, 0, 0, 0, 0, 0];
-    const now = new Date();
-    now.setHours(0,0,0,0);
+    
+    // 1. Ciptakan Array waktu tepat tengah malam untuk 7 hari ke belakang
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i)); // i=6 adalah hari ini, i=0 adalah 6 hari lalu
+      d.setHours(0, 0, 0, 0);
+      return d.getTime();
+    });
 
+    // 2. Sortir setiap member dengan presisi
     tempMembers.forEach((m: any) => {
-      if (m.createdAt) {
-        const regDate = m.createdAt.toDate ? m.createdAt.toDate() : new Date(m.createdAt);
-        regDate.setHours(0,0,0,0);
-        
-        const diffTime = Math.abs(now.getTime() - regDate.getTime());
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        
-        if (diffDays < 7) {
-          const targetIndex = 6 - diffDays; 
-          if (m.status_bayar === 'lunas') {
-            paidCounts[targetIndex]++;
-          } else {
-            unpaidCounts[targetIndex]++;
-          }
+      let regDate;
+      
+      // Fallback Super Aman: Jika data tanggal dari Firebase rusak/kosong, anggap hari ini
+      if (m.createdAt && m.createdAt.toDate) {
+        regDate = m.createdAt.toDate();
+      } else if (m.createdAt) {
+        regDate = new Date(m.createdAt);
+      } else if (m.tanggal_daftar) {
+        regDate = new Date(m.tanggal_daftar);
+      } else {
+        regDate = new Date(); 
+      }
+
+      regDate.setHours(0, 0, 0, 0);
+      const regTime = regDate.getTime();
+
+      // Cari posisi hari tersebut di dalam array 7 hari kita
+      const targetIndex = last7Days.findIndex(time => time === regTime);
+
+      if (targetIndex !== -1) {
+        if (m.status_bayar === 'lunas') {
+          paidCounts[targetIndex]++;
+        } else {
+          unpaidCounts[targetIndex]++;
         }
       }
     });
@@ -192,7 +214,6 @@ const AdminDashboard = () => {
     fetchAllRealData();
   };
 
- // ✅ 1. GANTI FUNGSI INI (Fungsi untuk Menyimpan/Update Data)
   const handleSubmitModule = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -208,12 +229,10 @@ const AdminDashboard = () => {
       };
 
       if (editingModuleId) {
-        // PROSES EDIT
         const docRef = doc(db, "curriculum", editingModuleId);
         await updateDoc(docRef, payload);
-        alert("✅ BERRHASIL! Materi berhasil diperbarui.");
+        alert("✅ BERHASIL! Materi berhasil diperbarui.");
       } else {
-        // PROSES TAMBAH BARU
         await addDoc(collection(db, "curriculum"), payload);
         alert("✅ BERHASIL! Materi baru ditambahkan.");
       }
@@ -221,12 +240,10 @@ const AdminDashboard = () => {
       handleCancelEdit();
       fetchAllRealData();
     } catch (err: any) {
-      // Menangkap pesan error asli jika gagal
       alert("❌ GAGAL MENYIMPAN: " + err.message);
     }
   };
 
-  // ✅ 2. GANTI FUNGSI INI (Fungsi saat tombol Edit warna biru diklik)
   const handleEditClick = (m: any) => {
     setEditingModuleId(m.id);
     setNewModule({
@@ -240,10 +257,7 @@ const AdminDashboard = () => {
       isFree: m.isFree || false
     });
     
-    // Munculkan notifikasi agar Anda tahu tombolnya berfungsi
     alert(`Mode Edit Aktif: Silakan ubah data "${m.title}" di form atas, lalu klik UPDATE MATERI.`);
-    
-    // Paksa layar scroll ke paling atas
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   
@@ -257,10 +271,12 @@ const AdminDashboard = () => {
       await deleteDoc(doc(db, "curriculum", id)); fetchAllRealData();
     }
   };
-const handleSuccessAdd = () => {
+
+  const handleSuccessAdd = () => {
     setRefreshKey(prev => prev + 1);
     fetchAllRealData();
   };
+
   const getDayLabels = () => {
     const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
     const labels = [];
@@ -337,7 +353,7 @@ const handleSuccessAdd = () => {
             <div className="bg-emerald-900/20 p-5 rounded-2xl border border-emerald-500/30 backdrop-blur-sm relative overflow-hidden shadow-[0_0_15px_rgba(16,185,129,0.1)]">
                 <p className="text-emerald-500 text-[10px] font-bold uppercase tracking-wider mb-2">Pendapatan Real (Member VIP)</p>
                 <h3 className="text-xl md:text-2xl font-black text-emerald-400 truncate flex items-center gap-2">
-                    <Wallet size={18}/> Rp {(stats.realRevenue / 1000).toLocaleString('id-ID')}k
+                    <Wallet size={18}/> Rp {(stats.realRevenue).toLocaleString('id-ID')}
                 </h3>
             </div>
         </div>
