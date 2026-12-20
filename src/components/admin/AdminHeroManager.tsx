@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { db } from "../../lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import {
@@ -54,6 +55,47 @@ const AdminHeroManager = () => {
     image: "",
     title: "",
   });
+
+  // Kunci scroll halaman belakang saat modal carousel terbuka
+  useEffect(() => {
+    if (!isModalOpen) return;
+
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollY = window.scrollY;
+
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyWidth = body.style.width;
+    const prevOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.width = "100%";
+    body.style.overscrollBehavior = "none";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loading && uploadingTarget === null) {
+        setIsModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.width = prevBodyWidth;
+      body.style.overscrollBehavior = prevOverscroll;
+      window.scrollTo(0, scrollY);
+    };
+  }, [isModalOpen, loading, uploadingTarget]);
 
   // 1. Ambil Data dari Firestore
   useEffect(() => {
@@ -283,6 +325,116 @@ const AdminHeroManager = () => {
       );
     }
   };
+
+  const carouselModal =
+    isModalOpen &&
+    createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={() => setIsModalOpen(false)}
+        className="fixed inset-0 z-[200000] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 overscroll-contain animate-in fade-in duration-200"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="bg-slate-900 w-full max-w-lg max-h-[88dvh] flex flex-col rounded-2xl border border-slate-700 shadow-2xl overflow-hidden overscroll-contain animate-in zoom-in-95 duration-200"
+        >
+          <div className="shrink-0 bg-slate-800 px-5 sm:px-6 py-4 border-b border-slate-700 flex justify-between items-center gap-3">
+            <h3 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2 truncate">
+              {editIndex !== null ? (
+                <Edit size={20} className="text-yellow-500 shrink-0" />
+              ) : (
+                <Plus size={20} className="text-green-500 shrink-0" />
+              )}
+              {editIndex !== null ? "Edit Slide" : "Tambah Slide Baru"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              aria-label="Tutup modal slide"
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-500/80 text-slate-200 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-slate-400">
+                Judul Slide
+              </label>
+              <input
+                placeholder="Contoh: Jasa Pembuatan Website"
+                value={modalForm.title}
+                onChange={(e) =>
+                  setModalForm({ ...modalForm, title: e.target.value })
+                }
+                className="w-full p-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-blue-500 outline-none text-white placeholder-slate-600"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-sm font-bold text-slate-400">
+                  URL / Upload Gambar
+                </label>
+                <label className="cursor-pointer text-xs font-bold text-emerald-400 hover:underline">
+                  {uploadingTarget === "slide"
+                    ? "Mengunggah..."
+                    : "+ Upload File"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingTarget !== null}
+                    onChange={handleSlideFileUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <input
+                placeholder="Paste link gambar atau upload file..."
+                value={modalForm.image}
+                onChange={(e) =>
+                  setModalForm({ ...modalForm, image: e.target.value })
+                }
+                className="w-full p-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-blue-500 outline-none text-white placeholder-slate-600"
+              />
+              {modalForm.image && (
+                <div className="mt-2 relative rounded-lg overflow-hidden border border-slate-700 h-32 w-full bg-black/50 flex items-center justify-center">
+                  <img
+                    src={modalForm.image}
+                    alt="Preview"
+                    className="h-full object-contain"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="shrink-0 px-5 sm:px-6 py-4 bg-slate-800/50 border-t border-slate-700 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="px-6 py-3 rounded-xl font-bold text-slate-400 hover:bg-slate-700 hover:text-white transition-colors"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveModal}
+              disabled={loading || uploadingTarget !== null}
+              className="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold shadow-lg shadow-blue-500/20 transition-transform active:scale-95 disabled:opacity-60"
+            >
+              Simpan
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
 
   return (
     <div className="space-y-8 pb-10 animate-fade-in text-white max-w-5xl mx-auto">
@@ -571,104 +723,7 @@ const AdminHeroManager = () => {
         </div>
       </div>
 
-      {/* MODAL POPUP CAROUSEL */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-slate-900 w-full max-w-lg rounded-2xl border border-slate-700 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="bg-slate-800 p-6 border-b border-slate-700 flex justify-between items-center">
-              <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                {editIndex !== null ? (
-                  <Edit size={20} className="text-yellow-500" />
-                ) : (
-                  <Plus size={20} className="text-green-500" />
-                )}
-                {editIndex !== null ? "Edit Slide" : "Tambah Slide Baru"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-white transition-colors"
-              >
-                <X size={24} />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-5">
-              <div className="space-y-2">
-                <label className="text-sm font-bold text-slate-400">
-                  Judul Slide
-                </label>
-                <input
-                  placeholder="Contoh: Jasa Pembuatan Website"
-                  value={modalForm.title}
-                  onChange={(e) =>
-                    setModalForm({ ...modalForm, title: e.target.value })
-                  }
-                  className="w-full p-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-blue-500 outline-none text-white placeholder-slate-600"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-sm font-bold text-slate-400">
-                    URL / Upload Gambar
-                  </label>
-                  <label className="cursor-pointer text-xs font-bold text-emerald-400 hover:underline">
-                    {uploadingTarget === "slide"
-                      ? "Mengunggah..."
-                      : "+ Upload File"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={uploadingTarget !== null}
-                      onChange={handleSlideFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-                <input
-                  placeholder="Paste link gambar atau upload file..."
-                  value={modalForm.image}
-                  onChange={(e) =>
-                    setModalForm({ ...modalForm, image: e.target.value })
-                  }
-                  className="w-full p-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-blue-500 outline-none text-white placeholder-slate-600"
-                />
-                {modalForm.image && (
-                  <div className="mt-2 relative rounded-lg overflow-hidden border border-slate-700 h-32 w-full bg-black/50 flex items-center justify-center">
-                    <img
-                      src={modalForm.image}
-                      alt="Preview"
-                      className="h-full object-contain"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="p-6 bg-slate-800/50 border-t border-slate-700 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-6 py-3 rounded-xl font-bold text-slate-400 hover:bg-slate-700 hover:text-white transition-colors"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveModal}
-                disabled={loading || uploadingTarget !== null}
-                className="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold shadow-lg shadow-blue-500/20 transition-transform active:scale-95 disabled:opacity-60"
-              >
-                Simpan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {carouselModal}
     </div>
   );
 };

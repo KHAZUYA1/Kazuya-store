@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
 import { db } from "../lib/firebase";
@@ -238,12 +238,13 @@ const Hero = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [loopNum, setLoopNum] = useState(0);
 
-  // STATE CAROUSEL & LIGHTBOX
+  // STATE CAROUSEL, LIGHTBOX & VIDEO MODAL
   const [isPaused, setIsPaused] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -255,6 +256,76 @@ const Hero = () => {
       url.includes("firebasestorage") || url.toLowerCase().endsWith(".mp4")
     );
   };
+
+  const extractYoutubeId = (url: string) => {
+    if (!url) return "";
+    if (url.includes("v=")) return url.split("v=")[1].split("&")[0];
+    if (url.includes("youtu.be/"))
+      return url.split("youtu.be/")[1].split("?")[0];
+    if (url.includes("embed/")) return url.split("embed/")[1].split("?")[0];
+    return url.trim();
+  };
+
+  const getEmbedUrl = (url: string) => {
+    const videoId = extractYoutubeId(url);
+    if (!videoId) return "";
+    return `https://www.youtube.com/embed/${videoId}?autoplay=0&mute=0&controls=1&rel=0&modestbranding=1&iv_load_policy=3`;
+  };
+
+  const getYoutubeThumb = (url: string) => {
+    const videoId = extractYoutubeId(url);
+    return videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "";
+  };
+
+  const closeLightbox = useCallback(() => {
+    setIsLightboxOpen(false);
+    setIsPaused(false);
+    setZoomLevel(1);
+    setPosition({ x: 0, y: 0 });
+  }, []);
+
+  // Kunci scroll halaman belakang saat modal video atau lightbox terbuka
+  useEffect(() => {
+    const locked = isLightboxOpen || isVideoModalOpen;
+    if (!locked) return;
+
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollY = window.scrollY;
+
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyWidth = body.style.width;
+    const prevOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.width = "100%";
+    body.style.overscrollBehavior = "none";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (isVideoModalOpen) setIsVideoModalOpen(false);
+        if (isLightboxOpen) closeLightbox();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.width = prevBodyWidth;
+      body.style.overscrollBehavior = prevOverscroll;
+      window.scrollTo(0, scrollY);
+    };
+  }, [isLightboxOpen, isVideoModalOpen, closeLightbox]);
 
   useEffect(() => {
     const updateViewport = () => setIsMobileViewport(window.innerWidth < 640);
@@ -316,7 +387,7 @@ const Hero = () => {
 
   // Koreografi 3D: berhenti sejenak di siku jempol-telunjuk -> transisi -> kartu berikutnya
   useEffect(() => {
-    if (isOrbitPaused || isLightboxOpen || loading) return;
+    if (isOrbitPaused || isLightboxOpen || isVideoModalOpen || loading) return;
     let frameId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
@@ -347,22 +418,7 @@ const Hero = () => {
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [isOrbitPaused, isLightboxOpen, loading]);
-
-  const getEmbedUrl = (url: string) => {
-    if (!url) return "";
-    let videoId = "";
-    if (url.includes("v=")) {
-      videoId = url.split("v=")[1].split("&")[0];
-    } else if (url.includes("youtu.be/")) {
-      videoId = url.split("youtu.be/")[1].split("?")[0];
-    } else if (url.includes("embed/")) {
-      videoId = url.split("embed/")[1].split("?")[0];
-    } else {
-      videoId = url;
-    }
-    return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=1&rel=0&modestbranding=1&iv_load_policy=3`;
-  };
+  }, [isOrbitPaused, isLightboxOpen, isVideoModalOpen, loading]);
 
   useEffect(() => {
     const fullText = words[loopNum % words.length] || "Smart-Assist AI";
@@ -385,7 +441,7 @@ const Hero = () => {
   }, [text, isDeleting, loopNum, words]);
 
   useEffect(() => {
-    if (isPaused || isLightboxOpen || loading) return;
+    if (isPaused || isLightboxOpen || isVideoModalOpen || loading) return;
     const interval = window.setInterval(() => {
       if (scrollRef.current) {
         const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
@@ -397,7 +453,7 @@ const Hero = () => {
       }
     }, 3200);
     return () => window.clearInterval(interval);
-  }, [isPaused, isLightboxOpen, loading]);
+  }, [isPaused, isLightboxOpen, isVideoModalOpen, loading]);
 
   const openLightbox = (imgUrl: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -406,15 +462,6 @@ const Hero = () => {
     setZoomLevel(1.5);
     setPosition({ x: 0, y: 0 });
     setIsPaused(true);
-    document.body.style.overflow = "hidden";
-  };
-
-  const closeLightbox = () => {
-    setIsLightboxOpen(false);
-    setIsPaused(false);
-    setZoomLevel(1);
-    setPosition({ x: 0, y: 0 });
-    document.body.style.overflow = "auto";
   };
 
   const handleStart = (e: React.MouseEvent | React.TouchEvent) => {
@@ -437,7 +484,8 @@ const Hero = () => {
 
   const isPortrait = heroData?.videoOrientation === "portrait";
   const showVideoStrip =
-    heroData?.heroMediaType !== "image" && Boolean(heroData?.youtubeUrl);
+    heroData?.heroMediaType !== "image" &&
+    Boolean(heroData?.youtubeUrl?.trim());
 
   const scrollToPricing = () => {
     const target =
@@ -571,8 +619,8 @@ const Hero = () => {
                 const rotY = isSpotlight ? -8 : Math.cos(angle) * 30;
                 const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
 
-                const handOffsetX = isMobileViewport ? 122 : 104;
-                const handOffsetY = isMobileViewport ? 22 : 48;
+                const handOffsetX = isMobileViewport ? 138 : 104;
+                const handOffsetY = isMobileViewport ? 50 : 48;
 
                 return (
                   <button
@@ -597,7 +645,7 @@ const Hero = () => {
                     }}
                     className={`group absolute text-left transition-all duration-500 ease-out antialiased ${
                       isSpotlight
-                        ? "w-[158px] sm:w-[212px]"
+                        ? "w-[168px] sm:w-[216px]"
                         : "w-[108px] sm:w-[138px]"
                     }`}
                   >
@@ -724,11 +772,23 @@ const Hero = () => {
               </button>
             </div>
 
+            {/* VIDEO STRIP MINI — TANPA AUTOPLAY, KLIK UNTUK PUTAR & PERBESAR */}
             {showVideoStrip && (
               <div className="max-w-xl mx-auto pt-2">
-                <div className="rounded-2xl bg-white/85 dark:bg-white/[0.04] p-2.5 flex items-center gap-3 text-left">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setIsVideoModalOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setIsVideoModalOpen(true);
+                    }
+                  }}
+                  className="rounded-2xl bg-white/85 dark:bg-white/[0.04] border border-cyan-500/20 hover:border-emerald-400/60 p-2.5 flex items-center gap-3 text-left cursor-pointer transition group"
+                >
                   <div
-                    className={`relative overflow-hidden rounded-xl bg-black shrink-0 ${
+                    className={`relative overflow-hidden rounded-xl bg-black shrink-0 flex items-center justify-center ${
                       isPortrait ? "w-14 h-20" : "w-28 aspect-video"
                     }`}
                   >
@@ -736,23 +796,26 @@ const Hero = () => {
                       <video
                         key={heroData!.youtubeUrl}
                         className="w-full h-full object-cover"
-                        autoPlay
+                        src={`${heroData!.youtubeUrl}#t=0.1`}
+                        preload="metadata"
                         muted
-                        loop
                         playsInline
-                      >
-                        <source src={heroData!.youtubeUrl} type="video/mp4" />
-                      </video>
+                      />
                     ) : (
-                      <iframe
-                        className="w-full h-full"
-                        src={getEmbedUrl(heroData!.youtubeUrl)}
-                        title="Smart-Assist AI Video"
-                        allow="autoplay; encrypted-media"
-                        allowFullScreen
+                      <img
+                        src={
+                          getYoutubeThumb(heroData!.youtubeUrl) ||
+                          PRIMARY_HERO_PORTRAIT
+                        }
+                        alt="Video preview"
+                        className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition"
                       />
                     )}
+                    <span className="absolute w-8 h-8 rounded-full bg-black/70 border border-emerald-400/80 text-emerald-300 flex items-center justify-center text-xs font-bold">
+                      ▶
+                    </span>
                   </div>
+
                   <div className="min-w-0 flex-1">
                     <div className="text-[10px] font-mono uppercase text-cyan-500">
                       {t.videoTag}
@@ -763,6 +826,10 @@ const Hero = () => {
                         : "Ringkasan alur validasi & blueprint"}
                     </div>
                   </div>
+
+                  <span className="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 group-hover:bg-emerald-500 group-hover:text-slate-950 text-[11px] font-bold transition">
+                    Putar & Perbesar ⤢
+                  </span>
                 </div>
               </div>
             )}
@@ -885,19 +952,80 @@ const Hero = () => {
         </div>
       </section>
 
+      {/* VIDEO MODAL (TANPA AUTOPLAY, PUTAR MANUAL) */}
+      {isVideoModalOpen && heroData?.youtubeUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsVideoModalOpen(false)}
+          className="fixed inset-0 z-[200000] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 overscroll-contain"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-4xl rounded-2xl overflow-hidden bg-[#070d14] border border-white/15 shadow-2xl overscroll-contain"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+              <div className="text-xs sm:text-sm font-bold text-white">
+                {t.videoTag} —{" "}
+                {isEn
+                  ? "Workflow & Validation Overview"
+                  : "Ringkasan Alur Validasi & Blueprint"}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsVideoModalOpen(false)}
+                aria-label="Tutup modal video"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center"
+              >
+                ✕
+              </button>
+            </div>
+            <div
+              className={`w-full bg-black ${
+                isPortrait
+                  ? "max-h-[78vh] aspect-[9/16] mx-auto"
+                  : "aspect-video"
+              }`}
+            >
+              {isDirectVideo(heroData.youtubeUrl) ? (
+                <video
+                  key={`modal-${heroData.youtubeUrl}`}
+                  className="w-full h-full object-contain"
+                  src={heroData.youtubeUrl}
+                  controls
+                  preload="metadata"
+                  playsInline
+                />
+              ) : (
+                <iframe
+                  className="w-full h-full"
+                  src={getEmbedUrl(heroData.youtubeUrl)}
+                  title="Smart-Assist AI Video Large"
+                  allow="encrypted-media; fullscreen"
+                  allowFullScreen
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* LIGHTBOX COMPONENT */}
       {isLightboxOpen && lightboxImage && (
         <div
-          className="fixed inset-0 z-[150] bg-black/95 backdrop-blur-xl flex flex-col items-center justify-center select-none touch-none"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[200000] bg-black/95 backdrop-blur-xl flex flex-col items-center justify-center select-none touch-none overscroll-contain"
           onMouseMove={handleMove}
           onMouseUp={handleEnd}
           onTouchMove={handleMove}
           onTouchEnd={handleEnd}
         >
-          <div className="absolute top-5 right-5 z-[160]">
+          <div className="absolute top-5 right-5 z-[200001]">
             <button
               type="button"
               onClick={closeLightbox}
+              aria-label="Tutup lightbox"
               className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full text-white font-bold"
             >
               ✕
