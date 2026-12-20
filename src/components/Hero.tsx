@@ -7,7 +7,8 @@ import { doc, getDoc } from "firebase/firestore";
 // Import Komponen Penawaran
 import GerbangDigitalComplete from "./GerbangDigitalComplete";
 
-const DEFAULT_HERO_PORTRAIT = "/images/hero-branding-30yo.png";
+const PRIMARY_HERO_PORTRAIT = "/images/kaka.png";
+const LEGACY_HERO_PORTRAIT = "/images/hero-branding-30yo.png";
 
 interface HeroData {
   youtubeUrl: string;
@@ -31,6 +32,7 @@ interface OrbitNode {
   flightSeedX: number;
   flightSeedY: number;
   radiusScale: number;
+  handSide: "left" | "right";
 }
 
 const ORBIT_NODES: OrbitNode[] = [
@@ -39,84 +41,90 @@ const ORBIT_NODES: OrbitNode[] = [
     code: "01",
     labelId: "AI Riset",
     labelEn: "AI Research",
-    descId: "Saring kebutuhan pengguna & batas privasi sebelum coding.",
-    descEn: "Validate user needs & privacy scope before writing code.",
+    descId: "Saring kebutuhan & batas privasi.",
+    descEn: "Validate scope & privacy first.",
     phaseOffset: 0,
     speedWeight: 1.04,
-    accent: "from-cyan-400/25 via-sky-500/10 to-slate-950",
+    accent: "from-cyan-400/20 via-transparent to-emerald-500/12",
     flightSeedX: 1.18,
     flightSeedY: 0.72,
     radiusScale: 1.14,
+    handSide: "right",
   },
   {
     id: "audit",
     code: "02",
     labelId: "Audit Aset",
     labelEn: "Asset Audit",
-    descId: "Jaga API key, repo, dan kredensial tetap di kendali penuh.",
-    descEn: "Keep API keys, repos, and credentials under full ownership.",
+    descId: "API key & repo tetap di tanganmu.",
+    descEn: "Keep API keys & repos yours.",
     phaseOffset: 1 / 6,
     speedWeight: 0.94,
-    accent: "from-emerald-400/25 via-teal-500/10 to-slate-950",
+    accent: "from-emerald-400/20 via-transparent to-cyan-500/12",
     flightSeedX: 1.42,
     flightSeedY: 1.08,
     radiusScale: 1.24,
+    handSide: "left",
   },
   {
     id: "fullstack",
     code: "03",
     labelId: "Fullstack Web",
     labelEn: "Fullstack Web",
-    descId: "Arsitektur React, state, & routing yang bisa dirawat tim.",
-    descEn: "Maintainable React, state, and routing foundations.",
+    descId: "Struktur React & routing rapi.",
+    descEn: "Clean React & routing base.",
     phaseOffset: 2 / 6,
     speedWeight: 1.15,
-    accent: "from-blue-400/25 via-cyan-500/10 to-slate-950",
+    accent: "from-sky-400/20 via-transparent to-teal-500/12",
     flightSeedX: 2.05,
     flightSeedY: 0.95,
     radiusScale: 1.06,
+    handSide: "right",
   },
   {
     id: "automation",
     code: "04",
     labelId: "Otomasi Aman",
     labelEn: "Safe Automation",
-    descId: "Alur kerja berulang dengan checkpoint persetujuan manusia.",
-    descEn: "Repeatable workflows with human approval checkpoints.",
+    descId: "Workflow dengan cek manusia.",
+    descEn: "Workflows with human checks.",
     phaseOffset: 3 / 6,
     speedWeight: 0.9,
-    accent: "from-teal-400/25 via-emerald-500/10 to-slate-950",
+    accent: "from-teal-400/20 via-transparent to-emerald-500/12",
     flightSeedX: 1.65,
     flightSeedY: 1.38,
     radiusScale: 1.28,
+    handSide: "left",
   },
   {
     id: "smart-assist",
     code: "05",
     labelId: "Smart-Assist AI",
     labelEn: "Smart-Assist AI",
-    descId: "Validasi konsep interaktif agar tidak copy-paste mentah.",
-    descEn: "Interactive validation instead of blind copy-paste.",
+    descId: "Validasi konsep anti copy-paste.",
+    descEn: "Interactive concept checks.",
     phaseOffset: 4 / 6,
     speedWeight: 1.11,
-    accent: "from-cyan-300/30 via-emerald-400/15 to-slate-950",
+    accent: "from-cyan-300/24 via-transparent to-emerald-400/14",
     flightSeedX: 2.4,
     flightSeedY: 0.84,
     radiusScale: 1.18,
+    handSide: "right",
   },
   {
     id: "deploy",
     code: "06",
     labelId: "Rilis Mandiri",
     labelEn: "Self Deploy",
-    descId: "Deploy terukur ke domain sendiri tanpa ketergantungan vendor.",
-    descEn: "Ship to your own domain without vendor lock-in.",
+    descId: "Deploy ke domain sendiri.",
+    descEn: "Ship to your own domain.",
     phaseOffset: 5 / 6,
     speedWeight: 0.98,
-    accent: "from-emerald-300/25 via-cyan-500/10 to-slate-950",
+    accent: "from-emerald-300/20 via-transparent to-cyan-500/12",
     flightSeedX: 1.88,
     flightSeedY: 1.26,
     radiusScale: 1.12,
+    handSide: "left",
   },
 ];
 
@@ -138,103 +146,97 @@ const WORKFLOW_STEPS_EN = [
   { step: "06", title: "Ship & Scale", desc: "staged monetization" },
 ];
 
+const HERO_CONTENT: Record<
+  string,
+  {
+    badge: string;
+    title1: string;
+    typewriter: string[];
+    subtitle: string;
+    point1: string;
+    point2: string;
+    point3: string;
+    ctaButton: string;
+    galleryTitle: string;
+    gallerySubtitle: string;
+    galleryHint: string;
+    flowEyebrow: string;
+    flowTitle: string;
+    videoTag: string;
+  }
+> = {
+  ID: {
+    badge: "Ekosistem Resmi Google Gemini • Aman & Tervalidasi",
+    title1: "Bangun Aplikasi & AI Terarah Pakai",
+    typewriter: [
+      "Smart-Assist AI",
+      "Fullstack Dari Nol",
+      "Validasi Interaktif",
+      "Ekosistem Gemini",
+    ],
+    subtitle:
+      "Hindari ketergantungan pada platform atau jasa tanpa dasar hukum dan privacy policy yang jelas. Pelajari Smart-Assist AI dengan validasi interaktif sekaligus kurikulum Fullstack Web & AI Automation dari nol.",
+    point1: "Ekosistem resmi & transparan",
+    point2: "Validasi konsep + fondasi kode",
+    point3: "Garansi 100% uang kembali",
+    ctaButton: "Lihat Paket & Blueprint",
+    galleryTitle: "Cuplikan Alur & Modul",
+    gallerySubtitle: "Blueprint & Modules",
+    galleryHint: "Geser atau scroll untuk melihat cuplikan →",
+    flowEyebrow: "Alur Belajar Terstruktur",
+    flowTitle:
+      "Dari Validasi Konsep Sampai Fondasi Sistem yang Bisa Kamu Audit",
+    videoTag: "Demo & Walkthrough",
+  },
+  EN: {
+    badge: "Official Google Gemini Ecosystem • Safe & Validated",
+    title1: "Build Structured Apps & AI With",
+    typewriter: [
+      "Smart-Assist AI",
+      "Fullstack From Scratch",
+      "Interactive Validation",
+      "Gemini Ecosystem",
+    ],
+    subtitle:
+      "Avoid relying on platforms or services lacking clear legal accountability and privacy standards. Learn interactive validation with Smart-Assist AI alongside a Fullstack Web & AI Automation curriculum from scratch.",
+    point1: "Official & transparent stack",
+    point2: "Concept validation + code basics",
+    point3: "100% money-back guarantee",
+    ctaButton: "View Plans & Blueprint",
+    galleryTitle: "Workflow & Module Preview",
+    gallerySubtitle: "Blueprint & Modules",
+    galleryHint: "Drag or scroll to explore →",
+    flowEyebrow: "Structured Learning Flow",
+    flowTitle: "From Concept Validation to an Auditable System Foundation",
+    videoTag: "Demo & Walkthrough",
+  },
+};
+
 const Hero = () => {
   const { currentLang } = useLanguage();
-
-  // @ts-ignore
-  const { isDark } = useTheme();
+  const { isDark } = useTheme() as { isDark?: boolean };
 
   const [heroData, setHeroData] = useState<HeroData | null>(null);
   const [loading, setLoading] = useState(true);
   const [spotlightIndex, setSpotlightIndex] = useState<number>(4);
   const [orbitAngle, setOrbitAngle] = useState<number>(0);
-  const [tempoMode, setTempoMode] = useState<"SMOOTH" | "BURST" | "SLOW">(
-    "SMOOTH",
-  );
   const [isOrbitPaused, setIsOrbitPaused] = useState<boolean>(false);
+  const [portraitSrc, setPortraitSrc] = useState<string>(PRIMARY_HERO_PORTRAIT);
   const [portraitFailed, setPortraitFailed] = useState<boolean>(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
 
-  const content: Record<
-    string,
-    {
-      badge: string;
-      title1: string;
-      typewriter: string[];
-      subtitle: string;
-      point1: string;
-      point2: string;
-      point3: string;
-      ctaButton: string;
-      galleryTitle: string;
-      gallerySubtitle: string;
-      galleryHint: string;
-      flowEyebrow: string;
-      flowTitle: string;
-      stageTag: string;
-      videoTag: string;
-    }
-  > = {
-    ID: {
-      badge: "Ekosistem Resmi Google Gemini • Aman & Tervalidasi",
-      title1: "Bangun Aplikasi & AI Terarah Pakai",
-      typewriter: [
-        "Smart-Assist AI",
-        "Fullstack Dari Nol",
-        "Validasi Interaktif",
-        "Ekosistem Gemini",
-      ],
-      subtitle:
-        "Hindari ketergantungan pada platform atau jasa tanpa dasar hukum dan privacy policy yang jelas. Pelajari Smart-Assist AI dengan validasi interaktif sekaligus kurikulum Fullstack Web & AI Automation dari nol.",
-      point1: "Ekosistem resmi & transparan",
-      point2: "Validasi konsep + fondasi kode",
-      point3: "Garansi 100% uang kembali",
-      ctaButton: "Lihat Paket & Blueprint",
-      galleryTitle: "Cuplikan Alur & Modul",
-      gallerySubtitle: "Blueprint & Modules",
-      galleryHint: "Geser atau scroll untuk melihat cuplikan →",
-      flowEyebrow: "Alur Belajar Terstruktur",
-      flowTitle:
-        "Dari Validasi Konsep Sampai Fondasi Sistem yang Bisa Kamu Audit",
-      stageTag: "3D Wide Flight Orbit · FHD",
-      videoTag: "Demo & Walkthrough",
-    },
-    EN: {
-      badge: "Official Google Gemini Ecosystem • Safe & Validated",
-      title1: "Build Structured Apps & AI With",
-      typewriter: [
-        "Smart-Assist AI",
-        "Fullstack From Scratch",
-        "Interactive Validation",
-        "Gemini Ecosystem",
-      ],
-      subtitle:
-        "Avoid relying on platforms or services lacking clear legal accountability and privacy standards. Learn interactive validation with Smart-Assist AI alongside a Fullstack Web & AI Automation curriculum from scratch.",
-      point1: "Official & transparent stack",
-      point2: "Concept validation + code basics",
-      point3: "100% money-back guarantee",
-      ctaButton: "View Plans & Blueprint",
-      galleryTitle: "Workflow & Module Preview",
-      gallerySubtitle: "Blueprint & Modules",
-      galleryHint: "Drag or scroll to explore →",
-      flowEyebrow: "Structured Learning Flow",
-      flowTitle: "From Concept Validation to an Auditable System Foundation",
-      stageTag: "3D Wide Flight Orbit · FHD",
-      videoTag: "Demo & Walkthrough",
-    },
-  };
+  const portraitFallbackRef = useRef<number>(0);
 
-  const t = content[currentLang] || content["ID"];
+  const t = HERO_CONTENT[currentLang] || HERO_CONTENT["ID"];
   const isEn = currentLang === "EN";
   const flowSteps = isEn ? WORKFLOW_STEPS_EN : WORKFLOW_STEPS_ID;
   const activeNode = ORBIT_NODES[spotlightIndex] || ORBIT_NODES[4];
+  const words = t.typewriter;
 
   // STATE TYPEWRITER
   const [text, setText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [loopNum, setLoopNum] = useState(0);
-  const [typingSpeed, setTypingSpeed] = useState(140);
-  const words = t.typewriter || ["Smart-Assist AI"];
 
   // STATE CAROUSEL & LIGHTBOX
   const [isPaused, setIsPaused] = useState(false);
@@ -262,31 +264,64 @@ const Hero = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const fetchHeroData = async () => {
       try {
         const docRef = doc(db, "content", "hero_sections");
         const docSnap = await getDoc(docRef);
+        if (!active) return;
         if (docSnap.exists()) {
-          setHeroData(docSnap.data() as HeroData);
+          const data = docSnap.data() as HeroData;
+          setHeroData(data);
+          const remoteUrl = (
+            data.heroImageUrl ||
+            data.heroPortraitUrl ||
+            ""
+          ).trim();
+          portraitFallbackRef.current = remoteUrl ? 0 : 1;
+          setPortraitSrc(remoteUrl || PRIMARY_HERO_PORTRAIT);
           setPortraitFailed(false);
         }
       } catch (error) {
         console.error(error);
+        if (!active) return;
+        portraitFallbackRef.current = 1;
+        setPortraitSrc(PRIMARY_HERO_PORTRAIT);
+        setPortraitFailed(false);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchHeroData();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Koreografi 3D: ritme smooth -> burst cepat -> pelan + 1 per 1 maju ke depan
+  const handlePortraitError = () => {
+    const stage = portraitFallbackRef.current;
+    if (stage === 0) {
+      portraitFallbackRef.current = 1;
+      setPortraitSrc(PRIMARY_HERO_PORTRAIT);
+      return;
+    }
+    if (stage === 1) {
+      portraitFallbackRef.current = 2;
+      setPortraitSrc(LEGACY_HERO_PORTRAIT);
+      return;
+    }
+    portraitFallbackRef.current = 3;
+    setPortraitFailed(true);
+  };
+
+  // Koreografi 3D: berhenti sejenak di celah jari -> transisi -> kartu berikutnya
   useEffect(() => {
     if (isOrbitPaused || isLightboxOpen || loading) return;
     let frameId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
     let spotlightTimer = 0;
-    let nextSpotlightInterval = 3.2;
+    const holdDuration = 3.1;
 
     const tick = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -294,26 +329,16 @@ const Hero = () => {
       elapsed += dt;
       spotlightTimer += dt;
 
-      const burstWave = Math.pow(
-        Math.max(0, Math.sin(elapsed * 1.05 + Math.cos(elapsed * 0.43))),
-        5,
-      );
-      const slowDip = 0.55 + 0.45 * Math.sin(elapsed * 0.62);
-      const speed = (0.18 + burstWave * 2.55) * slowDip;
-
-      if (burstWave > 0.48) {
-        setTempoMode("BURST");
-      } else if (slowDip < 0.35) {
-        setTempoMode("SLOW");
-      } else {
-        setTempoMode("SMOOTH");
-      }
+      const isHoldingAtHand = spotlightTimer < holdDuration * 0.72;
+      const burstWave = isHoldingAtHand
+        ? 0.04
+        : Math.pow(Math.max(0, Math.sin(elapsed * 2.2)), 3);
+      const speed = isHoldingAtHand ? 0.06 : 0.25 + burstWave * 1.4;
 
       setOrbitAngle((prev) => (prev + dt * speed) % (Math.PI * 2));
 
-      if (spotlightTimer >= nextSpotlightInterval) {
+      if (spotlightTimer >= holdDuration) {
         spotlightTimer = 0;
-        nextSpotlightInterval = 2.6 + ((Math.sin(elapsed * 2.1) + 1) / 2) * 1.9;
         setSpotlightIndex((prev) => (prev + 1) % ORBIT_NODES.length);
       }
 
@@ -340,30 +365,28 @@ const Hero = () => {
   };
 
   useEffect(() => {
-    const handleType = () => {
-      const i = loopNum % words.length;
-      const fullText = words[i];
-      if (!fullText) return;
-      setText(
-        isDeleting
-          ? fullText.substring(0, text.length - 1)
-          : fullText.substring(0, text.length + 1),
-      );
-      setTypingSpeed(isDeleting ? 50 : 140);
-      if (!isDeleting && text === fullText) {
-        setTimeout(() => setIsDeleting(true), 2000);
-      } else if (isDeleting && text === "") {
+    const fullText = words[loopNum % words.length] || "Smart-Assist AI";
+    const delay = isDeleting ? 50 : text === fullText ? 2000 : 140;
+
+    const timer = window.setTimeout(() => {
+      if (!isDeleting && text !== fullText) {
+        setText(fullText.substring(0, text.length + 1));
+      } else if (!isDeleting && text === fullText) {
+        setIsDeleting(true);
+      } else if (isDeleting && text !== "") {
+        setText(fullText.substring(0, text.length - 1));
+      } else {
         setIsDeleting(false);
         setLoopNum((prev) => prev + 1);
       }
-    };
-    const timer = setTimeout(handleType, typingSpeed);
-    return () => clearTimeout(timer);
-  }, [text, isDeleting, loopNum, words, typingSpeed]);
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [text, isDeleting, loopNum, words]);
 
   useEffect(() => {
     if (isPaused || isLightboxOpen || loading) return;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       if (scrollRef.current) {
         const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
         if (scrollLeft + clientWidth >= scrollWidth - 10) {
@@ -373,12 +396,12 @@ const Hero = () => {
         }
       }
     }, 3200);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [isPaused, isLightboxOpen, loading]);
 
   const openLightbox = (imgUrl: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setLightboxImage(imgUrl);
+    setLightboxImage(imgUrl || PRIMARY_HERO_PORTRAIT);
     setIsLightboxOpen(true);
     setZoomLevel(1.5);
     setPosition({ x: 0, y: 0 });
@@ -394,19 +417,23 @@ const Hero = () => {
     document.body.style.overflow = "auto";
   };
 
-  const handleStart = (e: any) => {
+  const handleStart = (e: React.MouseEvent | React.TouchEvent) => {
     if (zoomLevel <= 1) return;
     setIsDragging(true);
-    const clientX = e.type.includes("touch") ? e.touches[0].clientX : e.clientX;
-    const clientY = e.type.includes("touch") ? e.touches[0].clientY : e.clientY;
+    const clientX =
+      "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY =
+      "touches" in e ? e.touches[0].clientY : e.clientY;
     setStartPos({ x: clientX - position.x, y: clientY - position.y });
   };
 
-  const handleMove = (e: any) => {
+  const handleMove = (e: React.MouseEvent | React.TouchEvent) => {
     if (!isDragging || zoomLevel <= 1) return;
-    e.preventDefault();
-    const clientX = e.type.includes("touch") ? e.touches[0].clientX : e.clientX;
-    const clientY = e.type.includes("touch") ? e.touches[0].clientY : e.clientY;
+    if ("cancelable" in e && e.cancelable) e.preventDefault();
+    const clientX =
+      "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY =
+      "touches" in e ? e.touches[0].clientY : e.clientY;
     setPosition({ x: clientX - startPos.x, y: clientY - startPos.y });
   };
 
@@ -415,10 +442,6 @@ const Hero = () => {
   const isPortrait = heroData?.videoOrientation === "portrait";
   const showVideoStrip =
     heroData?.heroMediaType !== "image" && Boolean(heroData?.youtubeUrl);
-  const portraitSrc =
-    heroData?.heroImageUrl ||
-    heroData?.heroPortraitUrl ||
-    DEFAULT_HERO_PORTRAIT;
 
   const scrollToPricing = () => {
     const target =
@@ -451,6 +474,27 @@ const Hero = () => {
         .font-clean {
           font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
         }
+        .hero-card-text-crisp {
+          text-shadow:
+            0 0 2px rgba(0, 0, 0, 1),
+            0 1px 4px rgba(0, 0, 0, 1),
+            0 4px 14px rgba(2, 6, 23, 0.98);
+        }
+        .hero-card-glass-active {
+          background:
+            linear-gradient(135deg, rgba(34, 211, 238, 0.22) 0%, rgba(6, 16, 26, 0.34) 55%, rgba(16, 185, 129, 0.22) 100%);
+          box-shadow:
+            inset 0 0 0 1px rgba(255, 255, 255, 0.26),
+            0 0 0 1px rgba(52, 211, 153, 0.72),
+            0 14px 32px rgba(6, 182, 212, 0.28);
+        }
+        .hero-card-glass-idle {
+          background:
+            linear-gradient(135deg, rgba(34, 211, 238, 0.14) 0%, rgba(6, 16, 26, 0.22) 100%);
+          box-shadow:
+            inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+            0 0 0 1px rgba(103, 232, 249, 0.38);
+        }
       `}</style>
 
       <section
@@ -463,14 +507,11 @@ const Hero = () => {
           <div className="absolute bottom-0 inset-x-0 h-44 bg-gradient-to-t from-[#f6f8fa] dark:from-[#06090f] to-transparent" />
         </div>
 
-        <div className="w-full pt-20 sm:pt-24 pb-16 flex flex-col gap-12 sm:gap-16 relative z-10">
+        <div className="w-full pt-28 sm:pt-32 pb-16 flex flex-col gap-12 sm:gap-16 relative z-10">
           {/* BAGIAN 1: FULL-BLEED 3D WIDE FLIGHT ORBIT STAGE */}
           <div className="w-full relative overflow-hidden">
             <div className="max-w-6xl mx-auto px-3 sm:px-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-cyan-400/90 mb-2">
-                <span className="px-2.5 py-1 rounded-full bg-cyan-500/10 text-cyan-200 font-semibold">
-                  {t.stageTag} · {tempoMode}
-                </span>
+              <div className="flex items-center justify-end gap-2 text-[10px] font-mono text-cyan-400/90 mb-2">
                 <button
                   type="button"
                   onClick={() => setIsOrbitPaused((p) => !p)}
@@ -485,60 +526,57 @@ const Hero = () => {
               onMouseEnter={() => setIsOrbitPaused(true)}
               onMouseLeave={() => setIsOrbitPaused(false)}
               style={{ perspective: "1450px" }}
-              className="relative w-full h-[520px] sm:h-[600px] flex items-end justify-center select-none"
+              className="relative w-full h-[620px] sm:h-[710px] flex items-end justify-center select-none"
             >
               {/* Ring Cahaya Orbit Luas di Area Badan */}
-              <div className="absolute bottom-24 w-[320px] sm:w-[680px] h-[105px] sm:h-[156px] rounded-full border border-cyan-400/20 shadow-[0_0_90px_rgba(16,185,129,0.22)] pointer-events-none" />
+              <div className="absolute bottom-14 w-[350px] sm:w-[740px] h-[112px] sm:h-[164px] rounded-full border border-cyan-400/20 shadow-[0_0_90px_rgba(16,185,129,0.22)] pointer-events-none" />
 
-              {/* Foto Branding di Tengah */}
+              {/* Foto Branding Full-Frame (Kepala Aman dari Navbar) */}
               {!portraitFailed ? (
                 <img
                   src={portraitSrc}
                   alt="Gerbang Digital Branding Portrait"
-                  onError={() => setPortraitFailed(true)}
-                  className="relative z-20 h-[86%] w-auto max-w-[78%] sm:max-w-[50%] object-contain object-bottom drop-shadow-[0_24px_48px_rgba(6,182,212,0.32)] pointer-events-none"
+                  onError={handlePortraitError}
+                  className="relative z-20 h-[92%] sm:h-[96%] w-auto max-w-[94%] sm:max-w-[62%] object-contain object-top drop-shadow-[0_24px_48px_rgba(6,182,212,0.32)] pointer-events-none"
                 />
               ) : (
                 <div className="relative z-20 mb-24 px-5 py-3 rounded-2xl bg-cyan-500/10 text-cyan-200 text-xs font-mono">
-                  Simpan foto di public/images/hero-branding-30yo.png atau
-                  upload di Admin → Banner
+                  Simpan foto di public/images/kaka.png atau atur URL di Admin →
+                  Banner
                 </div>
               )}
 
-              {/* KARTU 3D TERBANG ACAK LUAS & MENJAUH LEBIH KECIL */}
+              {/* KARTU 3D TRANSPARAN — POJOK KANAN BAWAH MENEMPEL DI CELAH JEMPOL & TELUNJUK */}
               {ORBIT_NODES.map((node, idx) => {
                 const isSpotlight = idx === spotlightIndex;
                 const angle =
                   orbitAngle * node.speedWeight +
                   node.phaseOffset * Math.PI * 2;
 
-                const baseRadiusX = isMobileViewport ? 148 : 375;
-                const baseRadiusY = isMobileViewport ? 62 : 96;
+                const baseRadiusX = isMobileViewport ? 162 : 410;
+                const baseRadiusY = isMobileViewport ? 64 : 102;
                 const radiusX = baseRadiusX * node.radiusScale;
                 const radiusY = baseRadiusY * node.radiusScale;
 
                 const driftX =
                   Math.sin(angle * 1.9 + node.flightSeedX) *
-                  (isMobileViewport ? 22 : 52);
+                  (isMobileViewport ? 18 : 48);
                 const driftY =
                   Math.cos(angle * 2.4 + node.flightSeedY) *
-                  (isMobileViewport ? 18 : 38);
-                const bodyCenterY = isMobileViewport ? -68 : -96;
+                  (isMobileViewport ? 14 : 30);
+                const bodyCenterY = isMobileViewport ? -72 : -96;
 
-                const targetX = isSpotlight
-                  ? 0
-                  : Math.cos(angle) * radiusX + driftX;
-                const targetY = isSpotlight
-                  ? isMobileViewport
-                    ? 60
-                    : 68
-                  : Math.sin(angle) * radiusY + bodyCenterY + driftY;
+                const idleX = Math.cos(angle) * radiusX + driftX;
+                const idleY = Math.sin(angle) * radiusY + bodyCenterY + driftY;
 
-                const depth = (Math.sin(angle) + 1) / 2; // 0 (jauh di belakang) .. 1 (dekat)
-                const targetZ = isSpotlight ? 210 : -240 + depth * 170;
-                const targetScale = isSpotlight ? 1 : 0.44 + depth * 0.42;
-                const rotY = isSpotlight ? -5 : Math.cos(angle) * 34;
-                const rotX = isSpotlight ? 3 : -Math.sin(angle) * 16;
+                const depth = (Math.sin(angle) + 1) / 2;
+                const targetZ = isSpotlight ? 140 : -240 + depth * 170;
+                const targetScale = isSpotlight ? 1 : 0.42 + depth * 0.36;
+                const rotY = isSpotlight ? -8 : Math.cos(angle) * 30;
+                const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
+
+                const handOffsetX = isMobileViewport ? 116 : 110;
+                const handOffsetY = isMobileViewport ? 62 : 74;
 
                 return (
                   <button
@@ -547,83 +585,65 @@ const Hero = () => {
                     onClick={() => setSpotlightIndex(idx)}
                     onMouseEnter={() => setSpotlightIndex(idx)}
                     style={{
-                      transform: `translate3d(${targetX}px, ${targetY}px, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
+                      left: isSpotlight
+                        ? `calc(50% + ${handOffsetX}px)`
+                        : "50%",
+                      top: isSpotlight
+                        ? `calc(50% + ${handOffsetY}px)`
+                        : "50%",
+                      transform: isSpotlight
+                        ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-3deg) scale(${targetScale})`
+                        : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
+                      transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
                       transformStyle: "preserve-3d",
-                      zIndex: isSpotlight ? 45 : depth > 0.52 ? 30 : 10,
-                      opacity: isSpotlight ? 1 : 0.42 + depth * 0.52,
+                      zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
+                      opacity: isSpotlight ? 1 : depth > 0.5 ? 0.28 : 0.55,
                       backfaceVisibility: "hidden",
                       WebkitFontSmoothing: "antialiased",
                     }}
-                    className={`group absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-left transition-all duration-300 ease-out antialiased ${
+                    className={`group absolute text-left transition-all duration-500 ease-out antialiased ${
                       isSpotlight
-                        ? "w-[260px] sm:w-[308px]"
-                        : "w-[132px] sm:w-[154px]"
+                        ? "w-[178px] sm:w-[216px]"
+                        : "w-[116px] sm:w-[138px]"
                     }`}
                   >
-                    {/* Lapisan Ketebalan 3D Belakang */}
                     <div
-                      aria-hidden="true"
-                      style={{
-                        transform: "translateZ(-10px) translateY(6px)",
-                      }}
-                      className={`absolute inset-0 rounded-2xl ${
+                      className={`relative rounded-xl overflow-hidden border bg-gradient-to-br ${node.accent} ${
                         isSpotlight
-                          ? "bg-emerald-950/95 border border-emerald-400/40 shadow-[0_24px_45px_rgba(0,0,0,0.65)]"
-                          : "bg-slate-950 border border-slate-700/70 shadow-[0_14px_24px_rgba(0,0,0,0.55)]"
-                      }`}
-                    />
-
-                    {/* Permukaan Utama Kartu */}
-                    <div
-                      className={`relative rounded-2xl overflow-hidden border bg-gradient-to-br ${node.accent} ${
-                        isSpotlight
-                          ? "p-4 sm:p-5 bg-[#07111a] border-emerald-300/90 shadow-[0_10px_30px_rgba(16,185,129,0.28)]"
-                          : "p-3 bg-[#09121d] border-cyan-300/30"
+                          ? "p-2.5 border-emerald-300/95 hero-card-glass-active"
+                          : "p-2 border-cyan-300/50 hero-card-glass-idle"
                       }`}
                     >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -top-10 -left-10 w-28 h-48 rotate-12 bg-gradient-to-r from-white/18 via-white/5 to-transparent"
-                      />
-
-                      <div className="relative flex items-center justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className={`inline-block rounded-sm border border-amber-200/70 bg-gradient-to-br from-amber-200 via-yellow-400/80 to-amber-600/80 shadow-inner ${
-                              isSpotlight ? "w-6 h-4" : "w-4 h-3"
-                            }`}
-                          />
-                          <span
-                            className={`font-mono font-bold tracking-widest ${
-                              isSpotlight
-                                ? "text-[11px] text-cyan-200"
-                                : "text-[9px] text-cyan-300"
-                            }`}
-                          >
-                            {node.code}
-                          </span>
-                        </div>
-
-                        {isSpotlight && (
-                          <span className="text-[10px] font-black tracking-wider uppercase px-2 py-0.5 rounded-md bg-emerald-400 text-slate-950">
-                            FOKUS
-                          </span>
-                        )}
+                      <div className="relative flex items-center gap-1.5 mb-1">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block rounded-sm border border-amber-100/90 bg-gradient-to-br from-amber-200 via-yellow-300 to-amber-500 ${
+                            isSpotlight ? "w-3.5 h-2.5" : "w-3 h-2"
+                          }`}
+                        />
+                        <span
+                          className={`hero-card-text-crisp font-mono font-extrabold tracking-widest px-1.5 py-0.2 rounded bg-slate-950/60 ${
+                            isSpotlight
+                              ? "text-[9px] text-cyan-200"
+                              : "text-[8px] text-cyan-200"
+                          }`}
+                        >
+                          {node.code}
+                        </span>
                       </div>
 
                       <div
-                        className={`relative font-artistic italic font-bold text-white leading-tight ${
+                        className={`hero-card-text-crisp relative font-artistic italic font-bold text-white leading-tight ${
                           isSpotlight
-                            ? "text-xl sm:text-2xl drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                            : "text-xs sm:text-sm whitespace-nowrap"
+                            ? "text-xs sm:text-sm"
+                            : "text-[11px] sm:text-xs whitespace-nowrap"
                         }`}
                       >
                         {isEn ? node.labelEn : node.labelId}
                       </div>
 
                       {isSpotlight && (
-                        <p className="relative text-xs sm:text-[13px] font-medium text-slate-100 mt-1.5 leading-snug">
+                        <p className="hero-card-text-crisp relative text-[10px] font-semibold text-white mt-0.5 leading-snug">
                           {isEn ? node.descEn : node.descId}
                         </p>
                       )}
@@ -633,14 +653,14 @@ const Hero = () => {
               })}
 
               {/* Inspector Strip Transparan di Bawah */}
-              <div className="absolute inset-x-0 bottom-2 z-50 px-3 sm:px-6">
-                <div className="max-w-3xl mx-auto rounded-2xl bg-[#070c13]/92 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 border border-white/10">
+              <div className="absolute inset-x-0 bottom-2 z-50 pl-16 pr-3 sm:px-6">
+                <div className="max-w-3xl mx-auto rounded-2xl bg-[#070c13]/55 px-3.5 py-2.5 flex items-center justify-between gap-3 border border-white/15">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-extrabold text-emerald-400">
+                    <div className="text-[10px] font-extrabold text-emerald-300 hero-card-text-crisp">
                       {activeNode.code} ·{" "}
                       {isEn ? activeNode.labelEn : activeNode.labelId}
                     </div>
-                    <p className="text-[11px] sm:text-xs text-slate-100 truncate">
+                    <p className="text-[11px] sm:text-xs text-white truncate hero-card-text-crisp">
                       {isEn ? activeNode.descEn : activeNode.descId}
                     </p>
                   </div>
@@ -789,7 +809,10 @@ const Hero = () => {
 
           {/* BAGIAN 2: PENAWARAN (GERBANG DIGITAL COMPLETE) */}
           <div id="pricing-section" className="w-full scroll-mt-24">
-            <GerbangDigitalComplete isDarkMode={isDark} lang={currentLang} />
+            <GerbangDigitalComplete
+              isDarkMode={Boolean(isDark)}
+              lang={currentLang}
+            />
           </div>
 
           {/* BAGIAN 3: GALERI CAROUSEL */}
@@ -837,8 +860,14 @@ const Hero = () => {
                   `}
                 >
                   <img
-                    src={item.image}
+                    src={item.image || PRIMARY_HERO_PORTRAIT}
                     alt={item.title}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset.fallbackApplied) return;
+                      img.dataset.fallbackApplied = "1";
+                      img.src = PRIMARY_HERO_PORTRAIT;
+                    }}
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
 
@@ -886,6 +915,12 @@ const Hero = () => {
               alt="Zoom"
               onMouseDown={handleStart}
               onTouchStart={handleStart}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.dataset.fallbackApplied) return;
+                img.dataset.fallbackApplied = "1";
+                img.src = PRIMARY_HERO_PORTRAIT;
+              }}
               style={{
                 transform: `translate(${position.x}px, ${position.y}px) scale(${zoomLevel})`,
                 cursor: isDragging ? "grabbing" : "grab",
