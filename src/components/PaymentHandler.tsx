@@ -1,0 +1,216 @@
+import React, { useState, useEffect, useRef } from "react";
+import {
+  ShieldCheck,
+  Lock,
+  CheckCircle,
+  ArrowLeft,
+  ExternalLink,
+} from "lucide-react";
+
+interface PaymentProps {
+  isOpen: boolean;
+  onClose: () => void;
+  planName: string;
+  paymentUrl: string;
+}
+
+const isSafeRedirectUrl = (url: string): boolean => {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
+const PaymentHandler: React.FC<PaymentProps> = ({
+  isOpen,
+  onClose,
+  planName,
+  paymentUrl,
+}) => {
+  const [step, setStep] = useState(1);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = "hidden";
+
+      const timer1 = setTimeout(() => setStep(2), 700);
+
+      const timer2 = setTimeout(() => {
+        document.body.style.overflow = "unset";
+        if (isSafeRedirectUrl(paymentUrl)) {
+          window.location.href = paymentUrl;
+        } else {
+          onClose();
+        }
+      }, 1500);
+
+      return () => {
+        clearTimeout(timer1);
+        clearTimeout(timer2);
+        document.body.style.overflow = "unset";
+      };
+    } else {
+      setStep(1);
+      document.body.style.overflow = "unset";
+    }
+  }, [isOpen, paymentUrl, onClose]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ x: -py * 6, y: px * 8 });
+  };
+
+  if (!isOpen) return null;
+
+  const canOpenDirect = isSafeRedirectUrl(paymentUrl);
+
+  return (
+    <div
+      style={{ perspective: "1200px" }}
+      className="pay-font-clean fixed inset-0 z-[9999] flex items-center justify-center bg-[#04070c]/92 backdrop-blur-md p-4"
+    >
+      <style>{`
+        .pay-font-artistic {
+          font-family: 'Playfair Display', Georgia, serif;
+          letter-spacing: -0.01em;
+        }
+        .pay-font-clean {
+          font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        }
+        @keyframes paySheen {
+          0% { transform: translateX(-140%) skewX(-18deg); }
+          100% { transform: translateX(260%) skewX(-18deg); }
+        }
+        .pay-sheen::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          width: 42%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+          animation: paySheen 4.5s ease-in-out infinite;
+          pointer-events: none;
+        }
+      `}</style>
+
+      <div
+        ref={cardRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+        style={{
+          transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+          transformStyle: "preserve-3d",
+        }}
+        className="pay-sheen bg-white dark:bg-[#0c121b] rounded-2xl sm:rounded-[1.75rem] shadow-[0_24px_64px_rgba(6,182,212,0.22)] max-w-md w-full p-6 sm:p-8 border border-cyan-400/30 relative overflow-hidden transition-transform duration-200 ease-out"
+      >
+        {/* Progress Bar Atas */}
+        <div className="absolute top-0 left-0 w-full h-1 bg-slate-200 dark:bg-white/10 overflow-hidden">
+          <div
+            className={`h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-700 ${
+              step === 1 ? "w-1/2" : "w-full"
+            }`}
+          />
+        </div>
+
+        <div className="text-center space-y-5 relative z-10">
+          {/* Domain Pill */}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider bg-cyan-500/10 text-cyan-300 border border-cyan-400/25">
+            gerbangdigital.com · step {step}/2
+          </div>
+
+          {/* ICON ANIMASI 3D */}
+          <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+            {step === 1 && (
+              <div className="absolute inset-0 border-4 border-cyan-500/20 border-t-cyan-400 rounded-full animate-spin" />
+            )}
+            {step === 2 && (
+              <div className="absolute inset-0 border-4 border-emerald-400/30 border-t-emerald-400 rounded-full animate-ping" />
+            )}
+            <div className="bg-slate-100 dark:bg-[#101924] border border-white/10 rounded-2xl p-4 z-10 shadow-[0_10px_24px_rgba(16,185,129,0.2)]">
+              {step === 1 ? (
+                <Lock size={30} className="text-cyan-400" />
+              ) : (
+                <ShieldCheck size={30} className="text-emerald-400" />
+              )}
+            </div>
+          </div>
+
+          {/* TEKS PROSES */}
+          <div className="space-y-1.5">
+            <h3 className="pay-font-artistic italic font-bold text-2xl sm:text-[26px] text-slate-900 dark:text-white leading-tight pr-1">
+              {step === 1 ? "Menyiapkan Akses..." : "Mengarahkan ke Pembayaran"}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium line-clamp-1">
+              {step === 1 ? (
+                "Koneksi terenkripsi & terverifikasi..."
+              ) : (
+                <>
+                  Paket:{" "}
+                  <span className="pay-font-artistic italic font-bold text-emerald-400">
+                    {planName || "Blueprint Access"}
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
+
+          {/* BADGE KEPERCAYAAN */}
+          <div className="bg-slate-50 dark:bg-[#101720] p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 text-left space-y-2.5">
+            <div className="flex items-center gap-3">
+              <CheckCircle size={16} className="text-emerald-400 shrink-0" />
+              <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                Jalur Pembayaran Resmi & Terkelola
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <CheckCircle size={16} className="text-emerald-400 shrink-0" />
+              <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                Dilindungi Garansi 100% Uang Kembali
+              </span>
+            </div>
+          </div>
+
+          {/* TOMBOL AKSI */}
+          <div className="space-y-2">
+            {canOpenDirect && (
+              <a
+                href={paymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-[0_10px_24px_rgba(16,185,129,0.25)]"
+              >
+                <ExternalLink size={15} />
+                Buka Halaman Pembayaran Sekarang
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="group flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:bg-slate-50 dark:hover:bg-white/5 transition-all active:scale-95"
+            >
+              <ArrowLeft
+                size={16}
+                className="group-hover:-translate-x-1 transition-transform"
+              />
+              Kembali & Pilih Paket Lain
+            </button>
+          </div>
+
+          <p className="text-[10px] font-mono text-slate-400 animate-pulse">
+            Otomatis dialihkan dalam beberapa detik...
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PaymentHandler;
