@@ -314,7 +314,7 @@ const Hero = () => {
     setPortraitFailed(true);
   };
 
-  // Koreografi 3D: berhenti sejenak di celah jari -> transisi -> kartu berikutnya
+  // Koreografi 3D: berhenti sejenak di siku jempol-telunjuk -> transisi -> kartu berikutnya
   useEffect(() => {
     if (isOrbitPaused || isLightboxOpen || loading) return;
     let frameId = 0;
@@ -420,20 +420,16 @@ const Hero = () => {
   const handleStart = (e: React.MouseEvent | React.TouchEvent) => {
     if (zoomLevel <= 1) return;
     setIsDragging(true);
-    const clientX =
-      "touches" in e ? e.touches[0].clientX : e.clientX;
-    const clientY =
-      "touches" in e ? e.touches[0].clientY : e.clientY;
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
     setStartPos({ x: clientX - position.x, y: clientY - position.y });
   };
 
   const handleMove = (e: React.MouseEvent | React.TouchEvent) => {
     if (!isDragging || zoomLevel <= 1) return;
     if ("cancelable" in e && e.cancelable) e.preventDefault();
-    const clientX =
-      "touches" in e ? e.touches[0].clientX : e.clientX;
-    const clientY =
-      "touches" in e ? e.touches[0].clientY : e.clientY;
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
     setPosition({ x: clientX - startPos.x, y: clientY - startPos.y });
   };
 
@@ -482,11 +478,11 @@ const Hero = () => {
         }
         .hero-card-glass-active {
           background:
-            linear-gradient(135deg, rgba(34, 211, 238, 0.22) 0%, rgba(6, 16, 26, 0.34) 55%, rgba(16, 185, 129, 0.22) 100%);
+            linear-gradient(135deg, rgba(34, 211, 238, 0.24) 0%, rgba(6, 16, 26, 0.36) 55%, rgba(16, 185, 129, 0.24) 100%);
           box-shadow:
-            inset 0 0 0 1px rgba(255, 255, 255, 0.26),
-            0 0 0 1px rgba(52, 211, 153, 0.72),
-            0 14px 32px rgba(6, 182, 212, 0.28);
+            inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+            0 0 0 1px rgba(52, 211, 153, 0.8),
+            0 14px 32px rgba(6, 182, 212, 0.3);
         }
         .hero-card-glass-idle {
           background:
@@ -515,7 +511,7 @@ const Hero = () => {
                 <button
                   type="button"
                   onClick={() => setIsOrbitPaused((p) => !p)}
-                  className="px-2.5 py-1 rounded-full bg-slate-900/10 dark:bg-white/5 text-emerald-700 dark:text-emerald-300 hover:bg-slate-900/15 dark:hover:bg-white/10 transition"
+                  className="px-2.5 py-1 rounded-full bg-slate-950/80 dark:bg-white/5 text-emerald-300 hover:bg-slate-950 dark:hover:bg-white/10 transition"
                 >
                   {isOrbitPaused ? "▶ Lanjut Orbit" : "⏸ Jeda Orbit"}
                 </button>
@@ -546,7 +542,7 @@ const Hero = () => {
                 </div>
               )}
 
-              {/* KARTU 3D TRANSPARAN — POJOK KANAN BAWAH MENEMPEL DI CELAH JEMPOL & TELUNJUK */}
+              {/* KARTU 3D TRANSPARAN — POJOK KANAN BAWAH MENEMPEL DI SIKU JEMPOL & TELUNJUK */}
               {ORBIT_NODES.map((node, idx) => {
                 const isSpotlight = idx === spotlightIndex;
                 const angle =
@@ -575,8 +571,8 @@ const Hero = () => {
                 const rotY = isSpotlight ? -8 : Math.cos(angle) * 30;
                 const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
 
-                const handOffsetX = isMobileViewport ? 138 : 110;
-                const handOffsetY = isMobileViewport ? 50 : 74;
+                const handOffsetX = isMobileViewport ? 122 : 104;
+                const handOffsetY = isMobileViewport ? 22 : 48;
 
                 return (
                   <button
@@ -588,23 +584,21 @@ const Hero = () => {
                       left: isSpotlight
                         ? `calc(50% + ${handOffsetX}px)`
                         : "50%",
-                      top: isSpotlight
-                        ? `calc(50% + ${handOffsetY}px)`
-                        : "50%",
+                      top: isSpotlight ? `calc(50% + ${handOffsetY}px)` : "50%",
                       transform: isSpotlight
-                        ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-3deg) scale(${targetScale})`
+                        ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-4deg) scale(${targetScale})`
                         : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
                       transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
                       transformStyle: "preserve-3d",
                       zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
-                      opacity: isSpotlight ? 1 : depth > 0.5 ? 0.28 : 0.55,
+                      opacity: isSpotlight ? 1 : depth > 0.5 ? 0.25 : 0.52,
                       backfaceVisibility: "hidden",
                       WebkitFontSmoothing: "antialiased",
                     }}
                     className={`group absolute text-left transition-all duration-500 ease-out antialiased ${
                       isSpotlight
-                        ? "w-[168px] sm:w-[216px]"
-                        : "w-[110px] sm:w-[138px]"
+                        ? "w-[158px] sm:w-[212px]"
+                        : "w-[108px] sm:w-[138px]"
                     }`}
                   >
                     <div
@@ -622,7 +616,7 @@ const Hero = () => {
                           }`}
                         />
                         <span
-                          className={`hero-card-text-crisp font-mono font-extrabold tracking-widest px-1.5 py-0.5 rounded bg-slate-950/65 ${
+                          className={`hero-card-text-crisp font-mono font-extrabold tracking-widest px-1.5 py-0.5 rounded bg-slate-950/70 ${
                             isSpotlight
                               ? "text-[9px] text-cyan-200"
                               : "text-[8px] text-cyan-200"
@@ -654,7 +648,7 @@ const Hero = () => {
 
               {/* Inspector Strip Transparan di Bawah */}
               <div className="absolute inset-x-0 bottom-2 z-50 pl-16 pr-3 sm:px-6">
-                <div className="max-w-3xl mx-auto rounded-2xl bg-[#070c13]/80 px-3.5 py-2.5 flex items-center justify-between gap-3 border border-white/15">
+                <div className="max-w-3xl mx-auto rounded-2xl bg-slate-950/88 px-3.5 py-2.5 flex items-center justify-between gap-3 border border-white/15">
                   <div className="min-w-0">
                     <div className="text-[10px] font-extrabold text-emerald-300 hero-card-text-crisp">
                       {activeNode.code} ·{" "}
