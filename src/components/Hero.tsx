@@ -385,7 +385,7 @@ const Hero = () => {
     setPortraitFailed(true);
   };
 
-  // Koreografi 3D: berhenti sejenak di atas tangan -> transisi -> kartu berikutnya
+  // Koreografi 3D: berhenti sejenak menempel di jempol & telunjuk -> transisi -> kartu berikutnya
   useEffect(() => {
     if (isOrbitPaused || isLightboxOpen || isVideoModalOpen || loading) return;
     let frameId = 0;
@@ -590,7 +590,7 @@ const Hero = () => {
                 </div>
               )}
 
-              {/* KARTU 3D TRANSPARAN — BERTUMPU DI ATAS TANGAN */}
+              {/* KARTU 3D TRANSPARAN — UJUNG KANAN BAWAH NEMPEL DI JEMPOL & TELUNJUK */}
               {ORBIT_NODES.map((node, idx) => {
                 const isSpotlight = idx === spotlightIndex;
                 const angle =
@@ -621,8 +621,8 @@ const Hero = () => {
                 const rotY = isSpotlight ? -6 : Math.cos(angle) * 30;
                 const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
 
-                const handOffsetX = isMobileViewport ? 72 : 96;
-                const handOffsetY = isMobileViewport ? -115 : -135;
+                const handOffsetX = isMobileViewport ? 96 : 112;
+                const handOffsetY = isMobileViewport ? 128 : 136;
 
                 return (
                   <button
@@ -636,9 +636,9 @@ const Hero = () => {
                         : "50%",
                       top: isSpotlight ? `calc(50% + ${handOffsetY}px)` : "50%",
                       transform: isSpotlight
-                        ? `translate3d(-50%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-2deg) scale(${targetScale})`
+                        ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-3deg) scale(${targetScale})`
                         : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
-                      transformOrigin: isSpotlight ? "50% 100%" : "50% 50%",
+                      transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
                       transformStyle: "preserve-3d",
                       zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
                       opacity: isSpotlight ? 1 : depth > 0.5 ? 0.25 : 0.52,
