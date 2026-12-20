@@ -385,7 +385,7 @@ const Hero = () => {
     setPortraitFailed(true);
   };
 
-  // Koreografi 3D: berhenti sejenak di siku jempol-telunjuk -> transisi -> kartu berikutnya
+  // Koreografi 3D: berhenti sejenak di atas tangan -> transisi -> kartu berikutnya
   useEffect(() => {
     if (isOrbitPaused || isLightboxOpen || isVideoModalOpen || loading) return;
     let frameId = 0;
@@ -590,7 +590,7 @@ const Hero = () => {
                 </div>
               )}
 
-              {/* KARTU 3D TRANSPARAN — POJOK KANAN BAWAH MENEMPEL DI SIKU JEMPOL & TELUNJUK */}
+              {/* KARTU 3D TRANSPARAN — BERTUMPU DI ATAS TANGAN */}
               {ORBIT_NODES.map((node, idx) => {
                 const isSpotlight = idx === spotlightIndex;
                 const angle =
@@ -599,7 +599,9 @@ const Hero = () => {
 
                 const baseRadiusX = isMobileViewport ? 104 : 390;
                 const baseRadiusY = isMobileViewport ? 52 : 98;
-                const radiusX = baseRadiusX * Math.min(node.radiusScale, isMobileViewport ? 1.08 : 1.28);
+                const radiusX =
+                  baseRadiusX *
+                  Math.min(node.radiusScale, isMobileViewport ? 1.08 : 1.28);
                 const radiusY = baseRadiusY * node.radiusScale;
 
                 const driftX =
@@ -616,11 +618,11 @@ const Hero = () => {
                 const depth = (Math.sin(angle) + 1) / 2;
                 const targetZ = isSpotlight ? 140 : -240 + depth * 170;
                 const targetScale = isSpotlight ? 1 : 0.42 + depth * 0.36;
-                const rotY = isSpotlight ? -8 : Math.cos(angle) * 30;
+                const rotY = isSpotlight ? -6 : Math.cos(angle) * 30;
                 const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
 
-                const handOffsetX = isMobileViewport ? 116 : 104;
-                const handOffsetY = isMobileViewport ? 50 : 48;
+                const handOffsetX = isMobileViewport ? 72 : 96;
+                const handOffsetY = isMobileViewport ? -115 : -135;
 
                 return (
                   <button
@@ -634,9 +636,9 @@ const Hero = () => {
                         : "50%",
                       top: isSpotlight ? `calc(50% + ${handOffsetY}px)` : "50%",
                       transform: isSpotlight
-                        ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-4deg) scale(${targetScale})`
+                        ? `translate3d(-50%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-2deg) scale(${targetScale})`
                         : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
-                      transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
+                      transformOrigin: isSpotlight ? "50% 100%" : "50% 50%",
                       transformStyle: "preserve-3d",
                       zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
                       opacity: isSpotlight ? 1 : depth > 0.5 ? 0.25 : 0.52,
@@ -789,7 +791,9 @@ const Hero = () => {
                 >
                   <div
                     className={`relative overflow-hidden rounded-xl bg-black shrink-0 flex items-center justify-center ${
-                      isPortrait ? "w-12 h-16 sm:w-14 sm:h-20" : "w-20 sm:w-28 aspect-video"
+                      isPortrait
+                        ? "w-12 h-16 sm:w-14 sm:h-20"
+                        : "w-20 sm:w-28 aspect-video"
                     }`}
                   >
                     {isDirectVideo(heroData!.youtubeUrl) ? (
@@ -869,7 +873,10 @@ const Hero = () => {
           </div>
 
           {/* BAGIAN 2: PENAWARAN (GERBANG DIGITAL COMPLETE) */}
-          <div id="pricing-section" className="w-full max-w-full overflow-x-clip scroll-mt-24">
+          <div
+            id="pricing-section"
+            className="w-full max-w-full overflow-x-clip scroll-mt-24"
+          >
             <GerbangDigitalComplete
               isDarkMode={Boolean(isDark)}
               lang={currentLang}
