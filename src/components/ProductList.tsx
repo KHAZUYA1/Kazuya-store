@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { getDocs, query, orderBy, limit } from "firebase/firestore";
 import { productsCollection } from "../lib/firebase";
 import type { Product } from "../types";
@@ -275,6 +276,45 @@ const ProductModal = ({
 }) => {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollY = window.scrollY;
+
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyWidth = body.style.width;
+    const prevOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.width = "100%";
+    body.style.overscrollBehavior = "none";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (lightboxImage) setLightboxImage(null);
+        else onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.width = prevBodyWidth;
+      body.style.overscrollBehavior = prevOverscroll;
+      window.scrollTo(0, scrollY);
+    };
+  }, [onClose, lightboxImage]);
+
   const ytEmbedUrl = p.videoUrl ? getEmbedUrl(p.videoUrl) : null;
   const mediaItems: { type: string; url: string }[] = [];
 
@@ -321,11 +361,13 @@ const ProductModal = ({
   const hasDiscount = p && p.fakePrice && p.fakePrice > p.price;
   const formattedDescription = formatProductDescription(p.description);
 
-  return (
+  const modalNode = (
     <>
       {lightboxImage && (
         <div
-          className="fixed inset-0 z-[10000] bg-black/95 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[2147483050] bg-black/95 flex items-center justify-center p-4 overscroll-contain"
           onClick={() => setLightboxImage(null)}
         >
           <button
@@ -334,7 +376,8 @@ const ProductModal = ({
               e.stopPropagation();
               setLightboxImage(null);
             }}
-            className="absolute top-4 right-4 text-white bg-rose-600 rounded-full w-9 h-9 flex items-center justify-center font-bold z-50 hover:bg-rose-700 transition text-sm"
+            aria-label="Tutup zoom gambar"
+            className="fixed top-4 right-4 text-white bg-rose-600 rounded-full w-10 h-10 flex items-center justify-center font-bold z-50 hover:bg-rose-700 transition text-sm"
           >
             ✕
           </button>
@@ -347,138 +390,162 @@ const ProductModal = ({
         </div>
       )}
 
-      <div className="pl-font-clean fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 backdrop-blur-sm p-0 md:p-6">
-        <div className="relative bg-white dark:bg-[#0c121b] w-full md:max-w-5xl lg:max-w-6xl h-full md:h-[90vh] md:rounded-3xl shadow-2xl overflow-y-auto md:overflow-hidden flex flex-col md:flex-row border border-cyan-400/25">
-          <button
-            type="button"
-            onClick={onClose}
-            className="fixed md:absolute top-4 right-4 z-[60] bg-black/65 md:bg-white/10 md:text-white text-white w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md transition shadow-lg hover:bg-rose-500 hover:text-white text-sm"
-          >
-            ✕
-          </button>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="pl-font-clean fixed inset-0 z-[2147483000] flex items-center justify-center bg-black/95 backdrop-blur-sm p-0 md:p-6 overscroll-contain"
+      >
+        <div className="relative bg-white dark:bg-[#0c121b] w-full md:max-w-5xl lg:max-w-6xl h-[100dvh] md:h-[90vh] md:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-cyan-400/25">
+          {/* Header full-screen tanpa navbar utama agar tombol tutup selalu terlihat */}
+          <div className="shrink-0 z-30 flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:py-3.5 bg-white/95 dark:bg-[#09111b]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-500/80 dark:bg-white/10 dark:hover:bg-rose-500/80 text-slate-900 dark:text-white text-xs font-bold transition shrink-0"
+            >
+              <span>←</span>
+              <span>Tutup</span>
+            </button>
 
-          <div className="w-full aspect-square md:aspect-auto md:w-1/2 md:h-full bg-black relative shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/10 flex flex-col">
-            <div className="w-full h-full flex overflow-x-auto snap-x snap-mandatory hide-scrollbar">
-              {mediaItems.map((item, index) => (
-                <div
-                  key={index}
-                  className="min-w-full w-full h-full snap-center flex items-center justify-center bg-[#050505]"
-                >
-                  {item.type === "youtube" ? (
-                    <iframe
-                      src={item.url}
-                      className="w-full h-full"
-                      frameBorder="0"
-                      allowFullScreen
-                    />
-                  ) : item.type === "native_video" ? (
-                    <video
-                      src={item.url}
-                      className="w-full h-full object-contain bg-black"
-                      controls
-                      autoPlay
-                      playsInline
-                    />
-                  ) : (
-                    <img
-                      src={item.url}
-                      className="w-full h-full object-contain cursor-pointer hover:scale-105 transition-transform duration-500"
-                      onClick={() => setLightboxImage(item.url)}
-                      alt="Media"
-                      loading="lazy"
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
+            <h2 className="pl-font-artistic italic font-bold text-sm md:text-base text-slate-900 dark:text-white truncate">
+              {p.name}
+            </h2>
 
-            {mediaItems.length > 1 && (
-              <div className="hidden md:flex absolute bottom-4 left-0 right-0 justify-center gap-2 pointer-events-none">
-                <span className="bg-black/70 text-white text-[10px] px-3 py-1 rounded-full border border-white/15 backdrop-blur-xs">
-                  Geser untuk melihat {mediaItems.length} media ➔
-                </span>
-              </div>
-            )}
-
-            {p.isBestSeller && (
-              <div className="absolute top-4 left-4 bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg z-10 uppercase tracking-wide">
-                ⭐ {t("bestLabel") || "DIREKOMENDASIKAN"}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup halaman produk"
+              className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-500/80 dark:bg-white/10 dark:hover:bg-rose-500/80 text-slate-900 dark:text-white flex items-center justify-center transition font-bold text-sm shrink-0"
+            >
+              ✕
+            </button>
           </div>
 
-          <div className="w-full md:w-1/2 flex flex-col md:h-full relative bg-white dark:bg-[#0c121b]">
-            <div className="flex-1 md:overflow-y-auto custom-scrollbar pb-24 md:pb-28">
-              <div className="p-4 md:p-6 border-b border-slate-100 dark:border-white/10 bg-gradient-to-br from-cyan-500/10 via-transparent to-emerald-500/5">
-                <div className="flex flex-col gap-0.5 mb-2.5 tabular-nums">
-                  {hasDiscount && (
-                    <div className="flex items-center gap-2">
-                      <span className="bg-emerald-500/15 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded">
-                        Harga Spesial
-                      </span>
-                      <span className="text-slate-400 text-xs line-through decoration-rose-500">
-                        Rp {p.fakePrice?.toLocaleString("id-ID")}
-                      </span>
-                    </div>
-                  )}
-                  <span className="text-emerald-400 font-black text-2xl md:text-3xl font-mono tracking-tight">
-                    Rp {p.price.toLocaleString("id-ID")}
-                  </span>
-                </div>
-
-                <h1 className="pl-font-artistic italic font-bold text-slate-900 dark:text-white text-xl md:text-2xl leading-snug break-words mb-3 pr-1">
-                  {p.name}
-                </h1>
-
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="bg-slate-100 dark:bg-white/[0.05] text-slate-700 dark:text-slate-300 text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 font-medium">
-                    📁 {getCategoryLabel(p.category, t)}
-                  </span>
-                  <span className="bg-emerald-500/10 text-emerald-400 text-[11px] px-2.5 py-1 rounded-lg border border-emerald-500/25 font-medium">
-                    🛡️ {t("guarantee") || "Garansi 100% Uang Kembali"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 md:p-6">
-                <h3 className="pl-font-artistic italic font-bold text-base text-cyan-400 mb-3 tracking-wide">
-                  {t("details") || "Rincian Modul & Blueprint"}
-                </h3>
-                <div
-                  className="text-xs md:text-sm leading-relaxed text-slate-700 dark:text-slate-300 max-w-none break-words
-                    [&_p]:mb-2.5 [&_p:last-child]:mb-0
-                    [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3
-                    [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3"
-                >
+          <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row overscroll-contain">
+            <div className="w-full aspect-square md:aspect-auto md:w-1/2 md:h-full bg-black relative shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/10 flex flex-col">
+              <div className="w-full h-full flex overflow-x-auto snap-x snap-mandatory hide-scrollbar">
+                {mediaItems.map((item, index) => (
                   <div
-                    dangerouslySetInnerHTML={{ __html: formattedDescription }}
-                  />
-                </div>
+                    key={index}
+                    className="min-w-full w-full h-full snap-center flex items-center justify-center bg-[#050505]"
+                  >
+                    {item.type === "youtube" ? (
+                      <iframe
+                        src={item.url}
+                        className="w-full h-full"
+                        frameBorder="0"
+                        allowFullScreen
+                      />
+                    ) : item.type === "native_video" ? (
+                      <video
+                        src={item.url}
+                        className="w-full h-full object-contain bg-black"
+                        controls
+                        playsInline
+                      />
+                    ) : (
+                      <img
+                        src={item.url}
+                        className="w-full h-full object-contain cursor-pointer hover:scale-105 transition-transform duration-500"
+                        onClick={() => setLightboxImage(item.url)}
+                        alt="Media"
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
+
+              {mediaItems.length > 1 && (
+                <div className="hidden md:flex absolute bottom-4 left-0 right-0 justify-center gap-2 pointer-events-none">
+                  <span className="bg-black/70 text-white text-[10px] px-3 py-1 rounded-full border border-white/15 backdrop-blur-xs">
+                    Geser untuk melihat {mediaItems.length} media ➔
+                  </span>
+                </div>
+              )}
+
+              {p.isBestSeller && (
+                <div className="absolute top-4 left-4 bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg z-10 uppercase tracking-wide">
+                  ⭐ {t("bestLabel") || "DIREKOMENDASIKAN"}
+                </div>
+              )}
             </div>
 
-            <div className="fixed md:absolute bottom-0 left-0 right-0 bg-white/95 dark:bg-[#0c121b]/95 backdrop-blur-xl border-t border-slate-200 dark:border-white/10 p-3 md:p-4 flex gap-2.5 z-40">
-              <button
-                type="button"
-                onClick={handleChatWA}
-                className="flex items-center justify-center px-4 text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 transition rounded-xl py-2.5 border border-slate-200 dark:border-white/10 gap-1.5 text-xs font-semibold"
-              >
-                <span>💬</span>
-                <span>{t("chatAdmin") || "Tanya Dulu"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDirectBuy}
-                className="flex-1 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-105 text-slate-950 font-extrabold text-xs md:text-sm rounded-xl py-2.5 flex items-center justify-center gap-2 transition shadow-[0_8px_22px_rgba(16,185,129,0.22)]"
-              >
-                🚀 {t("buyNow") || "Ambil Akses Sekarang"}
-              </button>
+            <div className="w-full md:w-1/2 flex flex-col md:h-full relative bg-white dark:bg-[#0c121b]">
+              <div className="flex-1 md:overflow-y-auto custom-scrollbar pb-24 md:pb-24">
+                <div className="p-4 md:p-6 border-b border-slate-100 dark:border-white/10 bg-gradient-to-br from-cyan-500/10 via-transparent to-emerald-500/5">
+                  <div className="flex flex-col gap-0.5 mb-2.5 tabular-nums">
+                    {hasDiscount && (
+                      <div className="flex items-center gap-2">
+                        <span className="bg-emerald-500/15 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded">
+                          Harga Spesial
+                        </span>
+                        <span className="text-slate-400 text-xs line-through decoration-rose-500">
+                          Rp {p.fakePrice?.toLocaleString("id-ID")}
+                        </span>
+                      </div>
+                    )}
+                    <span className="text-emerald-400 font-black text-2xl md:text-3xl font-mono tracking-tight">
+                      Rp {p.price.toLocaleString("id-ID")}
+                    </span>
+                  </div>
+
+                  <h1 className="pl-font-artistic italic font-bold text-slate-900 dark:text-white text-xl md:text-2xl leading-snug break-words mb-3 pr-1">
+                    {p.name}
+                  </h1>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="bg-slate-100 dark:bg-white/[0.05] text-slate-700 dark:text-slate-300 text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 font-medium">
+                      📁 {getCategoryLabel(p.category, t)}
+                    </span>
+                    <span className="bg-emerald-500/10 text-emerald-400 text-[11px] px-2.5 py-1 rounded-lg border border-emerald-500/25 font-medium">
+                      🛡️ {t("guarantee") || "Garansi 100% Uang Kembali"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 md:p-6">
+                  <h3 className="pl-font-artistic italic font-bold text-base text-cyan-400 mb-3 tracking-wide">
+                    {t("details") || "Rincian Modul & Blueprint"}
+                  </h3>
+                  <div
+                    className="text-xs md:text-sm leading-relaxed text-slate-700 dark:text-slate-300 max-w-none break-words
+                      [&_p]:mb-2.5 [&_p:last-child]:mb-0
+                      [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3
+                      [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3"
+                  >
+                    <div
+                      dangerouslySetInnerHTML={{ __html: formattedDescription }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="sticky md:absolute bottom-0 left-0 right-0 bg-white/95 dark:bg-[#0c121b]/95 backdrop-blur-xl border-t border-slate-200 dark:border-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-4 flex gap-2.5 z-40">
+                <button
+                  type="button"
+                  onClick={handleChatWA}
+                  className="flex items-center justify-center px-4 text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 transition rounded-xl py-2.5 border border-slate-200 dark:border-white/10 gap-1.5 text-xs font-semibold"
+                >
+                  <span>💬</span>
+                  <span>{t("chatAdmin") || "Tanya Dulu"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDirectBuy}
+                  className="flex-1 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-105 text-slate-950 font-extrabold text-xs md:text-sm rounded-xl py-2.5 flex items-center justify-center gap-2 transition shadow-[0_8px_22px_rgba(16,185,129,0.22)]"
+                >
+                  🚀 {t("buyNow") || "Ambil Akses Sekarang"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </>
   );
+
+  return createPortal(modalNode, document.body);
 };
 
 const ProductList = () => {
