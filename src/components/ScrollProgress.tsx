@@ -163,10 +163,10 @@ const ScrollProgress = () => {
         </div>
       </div>
 
-      {/* Interactive 3D Floating HUD Pill (Mobile & Desktop) */}
+      {/* Interactive 3D Floating HUD Pill (Digeser ke bawah agar tidak menutup Navbar) */}
       <div
         style={{ perspective: "900px" }}
-        className={`sp-font-clean fixed top-11 right-3 sm:right-6 z-[99998] transition-all duration-300 ${
+        className={`sp-font-clean fixed top-24 sm:top-24 right-3 sm:right-6 z-[90] transition-all duration-300 ${
           showHud
             ? "opacity-100 translate-y-0 pointer-events-auto"
             : "opacity-0 -translate-y-2 pointer-events-none"
