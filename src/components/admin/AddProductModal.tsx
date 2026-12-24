@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { uploadProductMedia } from '../../utils/storageUpload';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import Swal from 'sweetalert2';
@@ -45,7 +46,9 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
   if (!isOpen) return null;
 
   const [loading, setLoading] = useState(false);
-  const [tempGalleryUrl, setTempGalleryUrl] = useState('');
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -56,6 +59,7 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
     images: [] as string[],
     description: '',
     videoUrl: '',
+    landingUrl: '',
     paymentLink: '',
     isVisible: true,
     isBestSeller: false
@@ -84,13 +88,77 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
     setFormData(prev => ({ ...prev, description: content }));
   };
 
-  const handleAddGalleryImage = () => {
-    if (!tempGalleryUrl) return;
-    setFormData(prev => ({
-      ...prev,
-      images: [...prev.images, tempGalleryUrl]
-    }));
-    setTempGalleryUrl('');
+  const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingCover(true);
+    try {
+      const url = await uploadProductMedia(file, 'covers');
+      setFormData(prev => ({ ...prev, image: url }));
+    } catch (err: any) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Upload Foto Gagal',
+        text: err?.message || 'Tidak dapat mengunggah foto utama.',
+        confirmButtonColor: '#ef4444',
+        ...swalTopConfig,
+      });
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  const handleGalleryFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setUploadingGallery(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const url = await uploadProductMedia(file, 'gallery');
+        uploadedUrls.push(url);
+      }
+      setFormData(prev => ({
+        ...prev,
+        images: [...prev.images, ...uploadedUrls],
+      }));
+    } catch (err: any) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Upload Galeri Gagal',
+        text: err?.message || 'Tidak dapat mengunggah foto galeri.',
+        confirmButtonColor: '#ef4444',
+        ...swalTopConfig,
+      });
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
+  const handleVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingVideo(true);
+    try {
+      const url = await uploadProductMedia(file, 'videos');
+      setFormData(prev => ({ ...prev, videoUrl: url }));
+    } catch (err: any) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Upload Video Gagal',
+        text: err?.message || 'Tidak dapat mengunggah video produk.',
+        confirmButtonColor: '#ef4444',
+        ...swalTopConfig,
+      });
+    } finally {
+      setUploadingVideo(false);
+    }
   };
 
   const removeGalleryImage = (indexToRemove: number) => {
@@ -102,6 +170,16 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (uploadingCover || uploadingGallery || uploadingVideo) {
+      await Swal.fire({
+        icon: 'info',
+        title: 'Sedang Mengunggah Media',
+        text: 'Tunggu sampai proses upload foto/video selesai terlebih dahulu.',
+        ...swalTopConfig,
+      });
+      return;
+    }
 
     if (!formData.name || !formData.price) {
       await Swal.fire({
@@ -129,6 +207,7 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
         images: formData.images || [],
         description: cleanedDescription,
         videoUrl: formData.videoUrl || "",
+        landingUrl: formData.landingUrl.trim() || "",
         paymentLink: formData.paymentLink || "",
         isBestSeller: formData.isBestSeller || false,
         isVisible: formData.isVisible,
@@ -161,56 +240,70 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
     }
   };
 
+  const isBusy = loading || uploadingCover || uploadingGallery || uploadingVideo;
+
   return (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div className="bg-[#1e293b] w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-700 shadow-2xl">
         <div className="sticky top-0 bg-[#1e293b] z-10 px-6 py-4 border-b border-gray-700 flex justify-between items-center">
-          <h2 className="text-xl font-bold text-white">➕ Tambah Produk Baru (Link)</h2>
+          <h2 className="text-xl font-bold text-white">➕ Tambah Produk Baru (Firebase Storage)</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-2xl">✕</button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           <div>
-            <label className="block text-sm font-medium text-gray-400 mb-2">Foto Utama (Link URL)</label>
+            <label className="block text-sm font-medium text-gray-400 mb-2">Foto Utama (Upload ke Firebase)</label>
             <div className="flex gap-4 items-start">
               <div className="w-24 h-24 bg-black rounded-lg overflow-hidden border border-gray-600 flex-shrink-0">
                 {formData.image ? (
-                  <img src={formData.image} className="w-full h-full object-cover" alt="Preview" onError={(e) => (e.currentTarget.src = 'https://via.placeholder.com/150?text=Error')} />
+                  <img src={formData.image} className="w-full h-full object-cover" alt="Preview" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-gray-600 text-xs text-center p-1">No Preview</div>
+                  <div className="w-full h-full flex items-center justify-center text-gray-500 text-xs text-center p-1">
+                    {uploadingCover ? 'Uploading...' : 'No Preview'}
+                  </div>
                 )}
               </div>
 
-              <div className="flex-1">
+              <div className="flex-1 space-y-2">
                 <input
-                  name="image"
-                  value={formData.image}
-                  onChange={handleChange}
-                  className="w-full bg-black/30 border border-gray-600 rounded p-2 text-white focus:border-cyan-500 outline-none mb-2"
-                  placeholder="https://imgur.com/foto.jpg"
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingCover}
+                  onChange={handleCoverFileChange}
+                  className="block w-full text-sm text-gray-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-cyan-600 file:text-white hover:file:bg-cyan-500 cursor-pointer"
                 />
-                <p className="text-[10px] text-gray-500">*Pastikan link berakhiran .jpg / .png / .webp agar gambar muncul.</p>
+                {uploadingCover && (
+                  <p className="text-xs text-cyan-400">Mengunggah foto utama ke Firebase Storage...</p>
+                )}
+                {formData.image && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData(prev => ({ ...prev, image: '' }))}
+                    className="text-xs text-rose-400 hover:underline"
+                  >
+                    Hapus foto utama
+                  </button>
+                )}
+                <p className="text-[10px] text-gray-500">*Foto otomatis dikompres dan disimpan permanen di Firebase Storage.</p>
               </div>
             </div>
           </div>
 
           <div className="p-4 bg-black/20 rounded-xl border border-gray-700/50">
-            <label className="block text-sm font-bold text-cyan-400 mb-3">📸 Galeri Foto (Slide)</label>
+            <label className="block text-sm font-bold text-cyan-400 mb-3">📸 Galeri Foto (Upload ke Firebase)</label>
 
-            <div className="flex gap-2 mb-4">
+            <div className="mb-4">
               <input
-                value={tempGalleryUrl}
-                onChange={(e) => setTempGalleryUrl(e.target.value)}
-                className="flex-1 bg-black/30 border border-gray-600 rounded p-2 text-white focus:border-cyan-500 outline-none text-sm"
-                placeholder="Paste link gambar tambahan disini..."
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={uploadingGallery}
+                onChange={handleGalleryFilesChange}
+                className="block w-full text-sm text-gray-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-700 file:text-white hover:file:bg-cyan-600 cursor-pointer"
               />
-              <button
-                type="button"
-                onClick={handleAddGalleryImage}
-                className="px-4 py-2 bg-slate-700 hover:bg-cyan-600 text-white rounded-lg text-sm transition font-bold"
-              >
-                + Add
-              </button>
+              {uploadingGallery && (
+                <p className="text-xs text-cyan-400 mt-1.5">Mengunggah foto galeri ke Firebase Storage...</p>
+              )}
             </div>
 
             {formData.images.length > 0 ? (
@@ -218,7 +311,13 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
                 {formData.images.map((img, idx) => (
                   <div key={idx} className="relative group aspect-square bg-black rounded-lg overflow-hidden border border-gray-600">
                     <img src={img} className="w-full h-full object-cover" alt={`Gallery ${idx}`} />
-                    <button type="button" onClick={() => removeGalleryImage(idx)} className="absolute top-1 right-1 bg-red-600 text-white w-6 h-6 rounded-full text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition shadow-lg">✕</button>
+                    <button
+                      type="button"
+                      onClick={() => removeGalleryImage(idx)}
+                      className="absolute top-1 right-1 bg-red-600 text-white w-6 h-6 rounded-full text-xs flex items-center justify-center opacity-80 group-hover:opacity-100 transition shadow-lg"
+                    >
+                      ✕
+                    </button>
                   </div>
                 ))}
               </div>
@@ -227,10 +326,40 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
             )}
           </div>
 
+          <div className="p-4 bg-black/20 rounded-xl border border-gray-700/50 space-y-3">
+            <label className="block text-sm font-bold text-emerald-400">🎬 Video Produk (Upload File atau Link YouTube)</label>
+            <input
+              type="file"
+              accept="video/mp4,video/webm,video/ogg,video/*"
+              disabled={uploadingVideo}
+              onChange={handleVideoFileChange}
+              className="block w-full text-sm text-gray-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-700 file:text-white hover:file:bg-emerald-600 cursor-pointer"
+            />
+            {uploadingVideo && (
+              <p className="text-xs text-emerald-400">Mengunggah file video ke Firebase Storage...</p>
+            )}
+            <input
+              name="videoUrl"
+              value={formData.videoUrl}
+              onChange={handleChange}
+              className="w-full bg-black/30 border border-gray-600 rounded p-2 text-white focus:border-cyan-500 outline-none text-xs"
+              placeholder="URL video Firebase Storage otomatis terisi di sini, atau paste link YouTube..."
+            />
+            {formData.videoUrl && (
+              <button
+                type="button"
+                onClick={() => setFormData(prev => ({ ...prev, videoUrl: '' }))}
+                className="text-xs text-rose-400 hover:underline"
+              >
+                Hapus video produk
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="text-xs text-gray-400">Nama Produk</label>
-              <input name="name" value={formData.name} onChange={handleChange} className="w-full bg-black/30 border border-gray-600 rounded p-2 text-white focus:border-cyan-500 outline-none" required placeholder="Contoh: Netflix Premium" />
+              <input name="name" value={formData.name} onChange={handleChange} className="w-full bg-black/30 border border-gray-600 rounded p-2 text-white focus:border-cyan-500 outline-none" required placeholder="Contoh: Technology EV Blueprint" />
             </div>
 
             <div className="space-y-2">
@@ -259,8 +388,15 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
               </select>
             </div>
             <div>
-              <label className="text-xs text-gray-400">Video URL (YouTube)</label>
-              <input name="videoUrl" value={formData.videoUrl} onChange={handleChange} className="w-full bg-black/30 border border-gray-600 rounded p-2 text-white focus:border-cyan-500 outline-none" placeholder="https://youtube.com/..." />
+              <label className="text-xs text-cyan-400 font-semibold">🌐 Link Halaman Web Khusus Produk (Branding Terpisah)</label>
+              <input
+                name="landingUrl"
+                value={formData.landingUrl}
+                onChange={handleChange}
+                className="w-full bg-black/30 border border-cyan-500/50 rounded p-2 text-white focus:border-cyan-400 outline-none"
+                placeholder="https://ev.kazuyastore.com atau /produk/ev"
+              />
+              <p className="text-[10px] text-gray-500 mt-1">*Tombol halaman produk akan mengarahkan pengunjung ke tautan ini.</p>
             </div>
           </div>
 
@@ -315,8 +451,12 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
 
           <div className="pt-4 border-t border-gray-700 flex justify-end gap-3">
             <button type="button" onClick={onClose} className="px-5 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition">Batal</button>
-            <button type="submit" disabled={loading} className="px-6 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold shadow-lg transition disabled:opacity-50">
-              {loading ? "Menyimpan..." : "Buat Produk"}
+            <button type="submit" disabled={isBusy} className="px-6 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold shadow-lg transition disabled:opacity-50">
+              {uploadingCover || uploadingGallery || uploadingVideo
+                ? "Mengunggah Media..."
+                : loading
+                  ? "Menyimpan..."
+                  : "Buat Produk"}
             </button>
           </div>
         </form>

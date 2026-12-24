@@ -1,286 +1,485 @@
-import React, { useState, useEffect } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../lib/firebase";
 import {
-  AlertTriangle,
+  ShieldCheck,
   CheckCircle,
   XCircle,
-  ShieldCheck,
-  Lock,
   ArrowRight,
   PlayCircle,
-  Crown,
   Sparkles,
+  ChevronDown,
+  MessageSquare,
+  Award,
+  FileText,
+  Layers,
+  Clock,
+  Lock,
   Terminal,
-} from 'lucide-react';
-import PaymentHandler from './PaymentHandler';
+  Copy,
+  Check,
+  Cpu,
+  SlidersHorizontal,
+  Compass,
+} from "lucide-react";
+import PaymentHandler from "./PaymentHandler";
 
 interface Props {
   isDarkMode: boolean;
   lang: string;
 }
 
-const texts = {
-  id: {
-    manifestoTitle: 'KEAMANAN & KEDAULATAN DI ERA AI',
-    manifestoBody: `Menyerahkan data, sistem, atau bisnis ke aplikasi rakitan tanpa dasar hukum dan privacy policy yang jelas adalah risiko yang sering diabaikan.
+type PlanKey = "basic" | "premium" | "pro";
 
-Mengapa harus bergantung pada platform atau jasa pihak ketiga yang sewaktu-waktu bisa berubah aturan, hilang, atau menyandera asetmu, jika kamu bisa memilih ekosistem resmi dan memahami fondasinya sendiri?
-
-Di era AI, mengandalkan copy-paste kode mentah tanpa paham alur dan validasi keamanan bisa membuatmu bingung saat ada masalah.
-
-Inilah pendekatan yang lebih masuk akal: menggabungkan Smart-Assist AI (sistem validasi interaktif) dengan kurikulum Fullstack Web & AI Automation dari nol—agar kamu bisa bergerak cepat sekaligus memegang kendali.
-
-Bukan sekadar ikut-ikutan tren. Bangun pemahaman, keamanan dasar, dan aset digital yang bisa diarahkan ke monetisasi.`,
-
-    hookTag: '⚠️ PERINGATAN KEAMANAN & KETERGANTUNGAN',
-    hookTitle: 'Jangan Serahkan Aset & Bisnis ke Aplikasi Tanpa Dasar Hukum.',
-    hookSub: 'Pilih Mana: Ekosistem Resmi + Paham Fondasi atau Bergantung pada Platform Bodong?',
-    hookDesc:
-      'Banyak jasa pembuatan web/aplikasi dan platform instan tidak memiliki privacy policy atau pertanggungjawaban hukum yang jelas. Di sini, kamu belajar memanfaatkan ekosistem resmi Google Gemini dengan Smart-Assist AI yang melatih validasi kesadaran, sekaligus mempelajari coding web & fullstack dari nol.',
-
-    probTitle: 'Masalah Nyata yang Sering Terjadi',
-    prob1: 'Risiko Platform & Jasa Bodong',
-    prob1Desc:
-      'Banyak aplikasi atau jasa murah tanpa dasar hukum maupun kebijakan privasi yang jelas. Jika platform bermasalah atau tutup, data dan aset digital ikut terancam.',
-    prob2: 'Copy-Paste Buta di Era AI',
-    prob2Desc:
-      'Banyak yang sekadar menyalin hasil AI tanpa memahami struktur dan logika dasarnya. Begitu muncul error atau celah keamanan, langsung buntu dan bingung memperbaikinya.',
-    prob3: 'Takut Mulai Coding dari Nol',
-    prob3Desc:
-      'Merasa pemrograman terlalu sulit? Itu karena sering melompat tanpa peta belajar. Dengan kurikulum bertahap dari nol dan validasi interaktif, pemula bisa membangun fondasi langkah demi langkah.',
-    probFooter: 'Prioritaskan keamanan ekosistem resmi dan pemahaman fondasi sebelum membangun aset jangka panjang.',
-
-    solTitle: 'Dua Jalur Terpadu dalam Satu Blueprint:',
-    solBrand: 'SMART-ASSIST AI + FULLSTACK WEB',
-    solDesc:
-      'Dirancang untuk membantu kamu eksekusi cepat berbasis AI tervalidasi sekaligus menguasai dasar pemrograman web agar tidak mudah dibohongi jasa atau platform abal-abal.',
-    solList: [
-      'Smart-Assist AI (Validasi Interaktif): Melatih kesadaran logika & keamanan di setiap langkah, bukan sekadar copy-paste jawaban mentah.',
-      'Ekosistem Resmi Google Gemini: Memanfaatkan alur AI yang jelas dan terarah tanpa mengandalkan platform pihak ketiga yang tidak jelas legalitasnya.',
-      'Kurikulum Fullstack Web dari Nol: Mempelajari dasar web, logika aplikasi, integrasi, dan deployment agar mampu membangun & memelihara aset sendiri.',
-      'Siap Diarahkan ke Monetisasi: Panduan mengemas produk digital, layanan, atau sistem otomasi yang bisa menghasilkan (hasil bergantung pada praktik masing-masing).',
-    ],
-
-    stackTitle: 'Rincian Isi Blueprint & Kurikulum',
-    stackList: [
-      { item: 'Modul Smart-Assist AI & Validasi Interaktif', value: 'Termasuk' },
-      { item: 'Panduan Aman Ekosistem Gemini & Anti Platform Bodong', value: 'Termasuk' },
-      { item: 'Kurikulum Fullstack Web & AI Automation (Dari Nol)', value: 'Termasuk' },
-      { item: 'Struktur Proyek, Integrasi & Alur Deployment', value: 'Termasuk' },
-      { item: 'Panduan Monetisasi & Pengemasan Aset Digital', value: 'Termasuk' },
-    ],
-    stackTotalLabel: 'NILAI ESTIMASI KURIKULUM & MODUL:',
-    stackTotalValue: 'Rp 5.250.000',
-    stackBridge: 'Pilih paket sesuai kebutuhan belajarmu dengan akses jelas dan garansi uang kembali.',
-
-    priceTitle: 'Pilih Paket Akses Blueprint',
-
-    freeTitle: 'INGIN CEK AREA MEMBER TERLEBIH DAHULU?',
-    freeSub: 'Masuk ke Member Area untuk melihat tampilan sistem dan informasi dasar sebelum menentukan pilihan.',
-    freeBtn: 'BUKA MEMBER AREA',
-
-    p1Name: 'PAKET STARTER',
-    p1Sub: 'Fondasi Smart-Assist AI & Pengenalan Dasar',
-    p1Price: 'Rp 149.000',
-    p1Feat: [
-      'Pengenalan Smart-Assist AI & Validasi Interaktif',
-      'Panduan Keamanan Ekosistem Gemini (Anti Platform Bodong)',
-      'Dasar Pola Pikir & Alur Kerja Web/AI',
-      'Akses Komunitas & Informasi Dasar',
-    ],
-    p1Btn: 'AMBIL PAKET STARTER',
-
-    p2Name: 'PAKET BUILDER',
-    p2Sub: 'Fokus Kurikulum Fullstack Web dari Nol + Praktik',
-    p2Price: 'Rp 560.000',
-    p2Feat: [
-      'Semua Isi Paket Starter',
-      'Kurikulum Fullstack Web dari Nol (Struktur & Logika)',
-      'Panduan Integrasi & Deployment Aset Web',
-      'Dukungan Grup Diskusi Teknis',
-    ],
-    p2Btn: 'AMBIL PAKET BUILDER',
-
-    p3Name: 'PAKET COMPLETE BLUEPRINT (VIP)',
-    p3Badge: '🔥 PALING LENGKAP',
-    p3Sub: 'Smart-Assist AI + Fullstack Web dari Nol + Monetisasi',
-    p3Strike: 'Rp 1.890.000',
-    p3Price: 'Rp 890.000',
-    p3Feat: [
-      'FULL AKSES: Smart-Assist AI + Fullstack Web dari Nol',
-      'Panduan Lengkap AI Automation & Integrasi Gemini',
-      'Blueprint Monetisasi & Pengemasan Produk/Jasa',
-      'Prioritas Grup Diskusi & Update Materi Terkait',
-      'Dilindungi Garansi 100% Uang Kembali',
-    ],
-    p3Btn: 'AMBIL COMPLETE BLUEPRINT 🚀',
-
-    guaranteeTitle: 'GARANSI 100% UANG KEMBALI',
-    guaranteeDesc:
-      'Jika setelah mempelajari materi di dalam paket, kamu merasa isi materi tidak sesuai atau tidak bermanfaat sama sekali, uangmu dapat dikembalikan 100% sesuai ketentuan garansi yang berlaku.',
-    closingHead: 'Mulai Bangun Pemahaman & Aset Digital yang Lebih Aman',
-    closingText:
-      'Pahami fondasinya, hindari risiko platform tanpa dasar hukum,\ndan bangun aset digital yang benar-benar kamu kuasai.',
-    finalBtn: 'LIHAT PILIHAN PAKET SEKARANG 🚀',
+const LIVE_COACH_TIPS = [
+  {
+    badge: "INFO 01 · PRIVASI",
+    textId: "API key & repo tetap di tanganmu — tanpa serahkan akun utama.",
+    textEn: "API keys & repos stay yours — never hand over primary accounts.",
+    targetId: "paket-checkout",
   },
-  en: {
-    manifestoTitle: 'SECURITY & SOVEREIGNTY IN THE AI ERA',
-    manifestoBody: `Handing data, systems, or business operations to unverified tools without clear legal backing or a privacy policy carries avoidable risk.
+  {
+    badge: "INFO 02 · VALIDASI",
+    textId: "Uji konsep di Smart-Assist AI dulu sebelum buang waktu coding.",
+    textEn: "Validate ideas in Smart-Assist AI before burning dev hours.",
+    targetId: "pricing-section",
+  },
+  {
+    badge: "INFO 03 · GARANSI",
+    textId: "Garansi 100% uang kembali berlaku sesuai ketentuan paket VIP.",
+    textEn: "100% money-back guarantee applies under VIP package terms.",
+    targetId: "paket-checkout",
+  },
+];
 
-Why depend on third-party platforms or services that may change rules, disappear, or lock in your assets when you can use official ecosystems and understand the foundations yourself?
+const ROLE_CHIPS = [
+  {
+    name: "AI Riset",
+    tag: "data siap",
+    prompt:
+      "Audit ide fitur: {target}, identifikasi risiko privasi, dan pecah 3 metrik validasi awal.",
+    output: "Ringkasan scope + daftar asumsi yang wajib diuji sebelum coding.",
+  },
+  {
+    name: "AI Konten",
+    tag: "draft rapi",
+    prompt:
+      "Susun kerangka copy halaman untuk audiens {audience} tanpa klaim finansial berlebihan.",
+    output:
+      "Headline, 3 poin bukti, & CTA yang selaras dengan ketentuan iklan.",
+  },
+  {
+    name: "AI Audit",
+    tag: "cek celah",
+    prompt:
+      "Tinjau alur auth & Firestore rules untuk {target} guna mendeteksi kebocoran hak akses.",
+    output: "Daftar celah izin + rekomendasi pemisahan env & token.",
+  },
+  {
+    name: "AI Otomasi",
+    tag: "alur jalan",
+    prompt:
+      "Rancang workflow berulang untuk {audience} dengan checkpoint persetujuan manual.",
+    output: "Diagram langkah + fallback saat API gagal.",
+  },
+  {
+    name: "AI Mandor",
+    tag: "pantau proses",
+    prompt:
+      "Buat status harian proyek {target} dari tiket, blocker, dan target rilis mingguan.",
+    output: "Laporan ringkas siap kirim ke tim atau manajemen.",
+  },
+  {
+    name: "AI Rilis",
+    tag: "siap deploy",
+    prompt:
+      "Cek readiness build Vite/React, meta tag, dan alur checkout untuk {target}.",
+    output: "Pre-flight checklist rilis + rencana rollback.",
+  },
+];
 
-In the AI era, blindly copying and pasting raw AI code without understanding structure or validation can leave you stuck when issues arise.
+const MARQUEE_ITEMS = [
+  "Kendali Penuh Aset & Source Code",
+  "Ekosistem Resmi Gemini",
+  "Validasi Interaktif Smart-Assist AI",
+  "Fullstack Web Dari Nol",
+  "GerbangDigital.com Funnel",
+  "Garansi 100% Uang Kembali",
+];
 
-This blueprint combines Smart-Assist AI (interactive validation) with a from-scratch Fullstack Web & AI Automation curriculum—so you can move fast while staying in control.
+const STEP_BREAKDOWN = [
+  {
+    no: "01",
+    title: "Audit Privasi & Akses",
+    summary: "Pisahkan API key, kredensial, dan hak akses sejak hari pertama.",
+    detail:
+      "Hindari menyerahkan repo atau akun utama ke pihak ketiga tanpa batas izin yang jelas.",
+  },
+  {
+    no: "02",
+    title: "Riset & Validasi Konsep",
+    summary: "Saring ide fitur memakai Smart-Assist AI sebelum menulis kode.",
+    detail:
+      "Fokus ke masalah nyata pengguna agar tidak buang waktu membangun modul yang tidak terpakai.",
+  },
+  {
+    no: "03",
+    title: "Fondasi Web Terstruktur",
+    summary: "Susun React, routing, state, dan komponen yang mudah dirawat.",
+    detail:
+      "Setiap bagian punya tanggung jawab jelas sehingga gampang di-debug saat skala naik.",
+  },
+  {
+    no: "04",
+    title: "Alur Gemini Terarah",
+    summary:
+      "Gunakan prompt berbasis konteks & aturan, bukan copy-paste mentah.",
+    detail:
+      "Hasil lebih konsisten dan tetap bisa ditinjau ulang oleh pemilik sistem.",
+  },
+  {
+    no: "05",
+    title: "AI Workflow & Otomasi",
+    summary: "Otomatiskan tugas berulang dengan titik persetujuan manusia.",
+    detail:
+      "Keputusan penting tetap di tanganmu, sementara pekerjaan rutin berjalan lebih cepat.",
+  },
+  {
+    no: "06",
+    title: "Rilis, Funnel & Checkout",
+    summary: "Sambungkan domain, katalog produk, member area, dan pembayaran.",
+    detail:
+      "Siap menerima trafik iklan Meta Ads dengan alur halaman yang runtut.",
+  },
+];
 
-Build real understanding, safer foundations, and digital assets aimed at monetization.`,
+const COMPARISON_ITEMS = [
+  {
+    category: "ownership",
+    label: "Kepemilikan Sistem",
+    instant: "Bergantung vendor / template",
+    builder: "Aset & alur bisa kamu audit",
+  },
+  {
+    category: "workflow",
+    label: "Cara Pakai AI",
+    instant: "Sekali prompt, hasil acak",
+    builder: "Validasi bertahap + konteks",
+  },
+  {
+    category: "workflow",
+    label: "Saat Ada Bug",
+    instant: "Buntu / antre tiket luar",
+    builder: "Paham peta struktur & perbaikan",
+  },
+  {
+    category: "ownership",
+    label: "Keamanan Data",
+    instant: "Kebijakan sering buram",
+    builder: "Fokus privasi & kontrol akses",
+  },
+];
 
-    hookTag: '⚠️ SECURITY & DEPENDENCY WARNING',
-    hookTitle: "Don't Hand Your Assets to Unverified Tools Without Legal Clarity.",
-    hookSub: 'Choose: Official Ecosystem + Real Foundations or Risky Third-Party Lock-In?',
-    hookDesc:
-      'Many cheap web/app services and instant platforms lack a clear privacy policy or legal accountability. Here, you use the official Google Gemini ecosystem with Smart-Assist AI interactive validation while learning web & fullstack development from scratch.',
-
-    probTitle: 'Common Roadblocks Before Building',
-    prob1: 'Unverified Platforms & Services',
-    prob1Desc:
-      'Many tools or low-cost services operate without clear privacy policies or legal accountability. If a platform fails or shuts down, your data and assets are at risk.',
-    prob2: 'Blind Copy-Pasting With AI',
-    prob2Desc:
-      'Copying AI outputs without understanding how things work makes debugging and security checks difficult when something breaks.',
-    prob3: 'Hesitation Starting From Scratch',
-    prob3Desc:
-      'Coding can feel overwhelming without a clear step-by-step path. With structured foundations and interactive validation, beginners can progress steadily.',
-    probFooter: 'Prioritize safer official ecosystems and foundational skills before scaling digital assets.',
-
-    solTitle: 'Two Tracks Combined in One Blueprint:',
-    solBrand: 'SMART-ASSIST AI + FULLSTACK WEB',
-    solDesc:
-      'Designed to help you execute faster with validated AI workflows while learning web fundamentals so you are not dependent on sketchy platforms.',
-    solList: [
-      'Smart-Assist AI (Interactive Validation): Builds logic and safety awareness step by step instead of raw copy-pasting.',
-      'Official Google Gemini Ecosystem: Uses clear AI workflows without relying on unverified third-party wrappers.',
-      'Fullstack Web From Scratch: Covers web fundamentals, application structure, integration, and deployment.',
-      'Monetization Guidance: Practical ways to package digital products, services, or automation (results depend on individual execution).',
+const CURRICULUM = {
+  day1: {
+    badge: "Fase 01 · Fondasi",
+    title: "Dari AI User Menjadi Pemilik Alur",
+    progress: 50,
+    modules: [
+      {
+        code: "M1",
+        name: "Smart-Assist AI & Validasi",
+        out: "Checklist kelayakan konsep & risiko",
+      },
+      {
+        code: "M2",
+        name: "Keamanan Ekosistem Gemini",
+        out: "Pola pemisahan kredensial & aset",
+      },
+      {
+        code: "M3",
+        name: "Arsitektur Landing Page",
+        out: "Struktur funnel siap trafik iklan",
+      },
     ],
-
-    stackTitle: 'Blueprint & Curriculum Breakdown',
-    stackList: [
-      { item: 'Smart-Assist AI & Interactive Validation Module', value: 'Included' },
-      { item: 'Gemini Ecosystem Safety & Anti-Sketchy Platform Guide', value: 'Included' },
-      { item: 'Fullstack Web & AI Automation Curriculum (From Scratch)', value: 'Included' },
-      { item: 'Project Architecture, Integration & Deployment Guide', value: 'Included' },
-      { item: 'Monetization & Digital Asset Packaging Guide', value: 'Included' },
+  },
+  day2: {
+    badge: "Fase 02 · Eksekusi",
+    title: "Fullstack Web & AI Workflow Otomatis",
+    progress: 100,
+    modules: [
+      {
+        code: "M4",
+        name: "Komponen & State React",
+        out: "Halaman responsif mobile-first",
+      },
+      {
+        code: "M5",
+        name: "Integrasi Data & Member Area",
+        out: "Alur akses, katalog & checkout",
+      },
+      {
+        code: "M6",
+        name: "Deployment & Monetisasi",
+        out: "Rilis aman + pengemasan penawaran",
+      },
     ],
-    stackTotalLabel: 'ESTIMATED CURRICULUM & MODULE VALUE:',
-    stackTotalValue: 'IDR 5,250,000',
-    stackBridge: 'Choose the access tier that fits your learning path with clear terms and a money-back guarantee.',
-
-    priceTitle: 'Choose Your Blueprint Access',
-
-    freeTitle: 'WANT TO CHECK THE MEMBER AREA FIRST?',
-    freeSub: 'Open the Member Area to inspect the platform layout and basic details before choosing a package.',
-    freeBtn: 'OPEN MEMBER AREA',
-
-    p1Name: 'STARTER PACK',
-    p1Sub: 'Smart-Assist AI Basics & Core Foundations',
-    p1Price: 'IDR 149K',
-    p1Feat: [
-      'Smart-Assist AI & Interactive Validation Intro',
-      'Gemini Ecosystem Safety Guide (Anti-Sketchy Platforms)',
-      'Foundational Web/AI Mindset & Workflow',
-      'Community Access & Basic Overview',
-    ],
-    p1Btn: 'GET STARTER PACK',
-
-    p2Name: 'BUILDER PACK',
-    p2Sub: 'Fullstack Web From Scratch + Hands-On Flow',
-    p2Price: 'IDR 560K',
-    p2Feat: [
-      'Everything in Starter Pack',
-      'Fullstack Web Curriculum From Scratch',
-      'Web Asset Integration & Deployment Guide',
-      'Technical Discussion Group Support',
-    ],
-    p2Btn: 'GET BUILDER PACK',
-
-    p3Name: 'COMPLETE BLUEPRINT (VIP)',
-    p3Badge: '🔥 MOST COMPLETE',
-    p3Sub: 'Smart-Assist AI + Fullstack From Scratch + Monetization',
-    p3Strike: 'IDR 1,890K',
-    p3Price: 'IDR 890K',
-    p3Feat: [
-      'FULL ACCESS: Smart-Assist AI + Fullstack From Scratch',
-      'AI Automation & Gemini Integration Guide',
-      'Monetization & Digital Offer Blueprint',
-      'Priority Discussion Group & Related Updates',
-      'Protected by 100% Money-Back Guarantee',
-    ],
-    p3Btn: 'GET COMPLETE BLUEPRINT 🚀',
-
-    guaranteeTitle: '100% MONEY-BACK GUARANTEE',
-    guaranteeDesc:
-      'If after going through the material you find it unhelpful or not as described, you can request a 100% refund under the stated guarantee terms.',
-    closingHead: 'Build Safer Understanding & Digital Assets',
-    closingText:
-      'Learn the fundamentals, avoid unverified platform risks,\nand build digital assets you truly understand.',
-    finalBtn: 'VIEW PACKAGES NOW 🚀',
   },
 };
 
+const DELIVERABLES = [
+  {
+    id: "cert",
+    title: "Sertifikat & Rekap",
+    heading: "Bukti Penyelesaian & Ringkasan Progres",
+    desc: "Catatan struktur modul yang sudah kamu tuntaskan agar mudah dijadikan acuan tim atau portofolio.",
+    icon: Award,
+  },
+  {
+    id: "workbook",
+    title: "Workbook Alur",
+    heading: "Lembar Kerja Validasi & Prompt",
+    desc: "Template pemetaan masalah, batas keamanan, dan alur halaman sebelum masuk ke kode produksi.",
+    icon: FileText,
+  },
+  {
+    id: "center",
+    title: "Command Blueprint",
+    heading: "Peta Peran AI & Kontrol Manusia",
+    desc: "Panduan membagi tugas riset, konten, audit, dan otomasi tanpa melepas kendali keputusan.",
+    icon: Layers,
+  },
+];
+
+const FAQS = [
+  {
+    q: "Apakah cocok kalau masih pemula dan belum mahir coding?",
+    a: "Ya. Materinya disusun bertahap dari pemahaman kerangka, validasi konsep, lalu praktik komponen inti agar kamu tidak sekadar menyalin kode tanpa arti.",
+  },
+  {
+    q: "Apa bedanya Paket Starter, Builder, dan Complete Blueprint?",
+    a: "Starter fokus ke validasi & keamanan dasar, Builder menambah fondasi fullstack & deployment, sedangkan Complete Blueprint menggabungkan keduanya plus otomasi & monetisasi.",
+  },
+  {
+    q: "Bagaimana cara cek tampilan sistem sebelum membeli?",
+    a: "Kamu bisa klik tombol Buka Member Area untuk melihat tata letak portal dan informasi dasar terlebih dahulu.",
+  },
+  {
+    q: "Bagaimana ketentuan garansi 100% uang kembali?",
+    a: "Jika isi materi tidak sesuai dengan deskripsi atau tidak membantu sama sekali, pengajuan mengikuti ketentuan garansi yang tertera pada halaman.",
+  },
+];
+
 const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
-  const t = lang === 'EN' ? texts.en : texts.id;
+  const isEn = lang === "EN";
 
-  const bgBase = isDarkMode ? 'bg-slate-900/95 md:bg-slate-900/80' : 'bg-white/95 md:bg-white/90';
-  const textMain = isDarkMode ? 'text-white' : 'text-slate-900';
-  const cardBg = isDarkMode
-    ? 'bg-slate-800 border-slate-700'
-    : 'bg-white border-slate-200 shadow-sm md:shadow-md';
+  const [activeStep, setActiveStep] = useState(0);
+  const [activePhase, setActivePhase] = useState<"day1" | "day2">("day1");
+  const [activeDeliv, setActiveDeliv] = useState(0);
+  const [selectedRole, setSelectedRole] = useState(0);
+  const [coachIdx, setCoachIdx] = useState(0);
+  const [targetScope, setTargetScope] = useState("Smart-Assist AI Web");
+  const [audienceScope, setAudienceScope] = useState("Builder & UMKM");
+  const [sandboxTilt, setSandboxTilt] = useState({ x: 0, y: 0 });
+  const sandboxRef = useRef<HTMLDivElement>(null);
 
-  const manifestoBg = isDarkMode
-    ? 'bg-[#0A0A0A] border-white/10'
-    : 'bg-slate-50 border-slate-200 shadow-inner';
-  const manifestoTitleColor = isDarkMode ? 'text-white' : 'text-slate-900';
-  const manifestoBodyColor = isDarkMode ? 'text-slate-300' : 'text-slate-700';
+  const [comparisonFilter, setComparisonFilter] = useState<
+    "all" | "ownership" | "workflow"
+  >("all");
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [selectedPlanKey, setSelectedPlanKey] = useState<PlanKey>("pro");
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  // Selector kesiapan interaktif
+  const [needsFullstack, setNeedsFullstack] = useState(true);
+  const [needsAutomation, setNeedsAutomation] = useState(true);
 
   const [isPayOpen, setIsPayOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState({ name: '', url: '' });
-
+  const [selectedPlan, setSelectedPlan] = useState({ name: "", url: "" });
   const [paymentLinks, setPaymentLinks] = useState({
-    basic: '',
-    premium: '',
-    pro: '',
+    basic: "",
+    premium: "",
+    pro: "",
   });
+
+  const [secondsLeft, setSecondsLeft] = useState(
+    14 * 86400 + 4 * 3600 + 27 * 60 + 41,
+  );
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 14 * 86400));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Rotasi info 3D hidup untuk pengunjung mobile
+  useEffect(() => {
+    const coachTimer = setInterval(() => {
+      setCoachIdx((prev) => (prev + 1) % LIVE_COACH_TIPS.length);
+    }, 4200);
+    return () => clearInterval(coachTimer);
+  }, []);
+
+  const countdown = useMemo(() => {
+    const days = Math.floor(secondsLeft / 86400);
+    const hours = Math.floor((secondsLeft % 86400) / 3600);
+    const mins = Math.floor((secondsLeft % 3600) / 60);
+    const secs = secondsLeft % 60;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return {
+      days: pad(days),
+      hours: pad(hours),
+      mins: pad(mins),
+      secs: pad(secs),
+    };
+  }, [secondsLeft]);
 
   useEffect(() => {
     const fetchLinks = async () => {
       try {
-        const docRef = doc(db, 'content', 'payment_links');
+        const docRef = doc(db, "content", "payment_links");
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           setPaymentLinks(docSnap.data() as any);
         }
       } catch (error) {
-        console.error('Error fetching payment links:', error);
+        console.error("Error fetching payment links:", error);
       }
     };
     fetchLinks();
   }, []);
 
-  const handleBuy = (planName: string, type: 'basic' | 'premium' | 'pro', priceValue: number) => {
-    if (typeof window !== 'undefined' && (window as any).fbq) {
-      (window as any).fbq('track', 'InitiateCheckout', {
+  useEffect(() => {
+    if (needsAutomation && needsFullstack) setSelectedPlanKey("pro");
+    else if (needsFullstack) setSelectedPlanKey("premium");
+    else setSelectedPlanKey("basic");
+  }, [needsFullstack, needsAutomation]);
+
+  const plans = useMemo(
+    () => ({
+      basic: {
+        key: "basic" as PlanKey,
+        name: isEn ? "Starter Pack" : "Paket Starter",
+        priceLabel: isEn ? "IDR 149K" : "Rp 149.000",
+        priceNum: 149000,
+        badge: isEn ? "Validation Base" : "Fondasi Awal",
+        desc: isEn
+          ? "Smart-Assist AI validation & Gemini safety basics."
+          : "Validasi Smart-Assist AI & keamanan dasar ekosistem Gemini.",
+        features: isEn
+          ? [
+              "Interactive validation intro",
+              "Gemini safety checklist",
+              "Community overview",
+            ]
+          : [
+              "Pengenalan validasi interaktif",
+              "Checklist keamanan Gemini",
+              "Akses ringkasan komunitas",
+            ],
+      },
+      premium: {
+        key: "premium" as PlanKey,
+        name: isEn ? "Builder Pack" : "Paket Builder",
+        priceLabel: isEn ? "IDR 560K" : "Rp 560.000",
+        priceNum: 560000,
+        badge: isEn ? "Fullstack Track" : "Jalur Fullstack",
+        desc: isEn
+          ? "From-scratch web architecture, integration & deployment."
+          : "Kurikulum fullstack web dari nol, integrasi & deployment.",
+        features: isEn
+          ? [
+              "Everything in Starter",
+              "Web & API structure guide",
+              "Technical discussion group",
+            ]
+          : [
+              "Semua isi Starter",
+              "Struktur web & deployment",
+              "Grup diskusi teknis",
+            ],
+      },
+      pro: {
+        key: "pro" as PlanKey,
+        name: isEn ? "Complete Blueprint (VIP)" : "Complete Blueprint (VIP)",
+        priceLabel: isEn ? "IDR 890K" : "Rp 890.000",
+        strikeLabel: isEn ? "IDR 1,890K" : "Rp 1.890.000",
+        priceNum: 890000,
+        badge: isEn ? "Most Complete" : "Paling Lengkap",
+        desc: isEn
+          ? "Full access: Smart-Assist AI + Fullstack + AI automation & offer playbook."
+          : "Akses penuh: Smart-Assist AI + Fullstack + otomasi & monetisasi.",
+        features: isEn
+          ? [
+              "Full Smart-Assist AI & Fullstack track",
+              "AI workflow & Gemini integration",
+              "Offer & monetization blueprint",
+              "100% money-back guarantee terms",
+            ]
+          : [
+              "Full Smart-Assist AI & Fullstack",
+              "Alur otomasi & integrasi Gemini",
+              "Blueprint monetisasi & penawaran",
+              "Garansi 100% uang kembali",
+            ],
+      },
+    }),
+    [isEn],
+  );
+
+  const activePlanObj = plans[selectedPlanKey];
+  const activeRole = ROLE_CHIPS[selectedRole] || ROLE_CHIPS[0];
+  const activeCoach = LIVE_COACH_TIPS[coachIdx] || LIVE_COACH_TIPS[0];
+
+  const compiledPrompt = useMemo(
+    () =>
+      activeRole.prompt
+        .replace("{target}", targetScope.trim() || "proyek web")
+        .replace("{audience}", audienceScope.trim() || "pengguna awal"),
+    [activeRole.prompt, targetScope, audienceScope],
+  );
+
+  const visibleComparisons = useMemo(() => {
+    if (comparisonFilter === "all") return COMPARISON_ITEMS;
+    return COMPARISON_ITEMS.filter(
+      (item) => item.category === comparisonFilter,
+    );
+  }, [comparisonFilter]);
+
+  const handleSandboxMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!sandboxRef.current) return;
+    const rect = sandboxRef.current.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setSandboxTilt({ x: -py * 10, y: px * 12 });
+  };
+
+  const handleCopyPrompt = async () => {
+    try {
+      await navigator.clipboard?.writeText(compiledPrompt);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 1800);
+    } catch {
+      setCopiedPrompt(false);
+    }
+  };
+
+  const handleBuy = (planName: string, type: PlanKey, priceValue: number) => {
+    if (typeof window !== "undefined" && (window as any).fbq) {
+      (window as any).fbq("track", "InitiateCheckout", {
         content_name: planName,
-        content_category: 'Digital Blueprint',
+        content_category: "Digital Blueprint",
         value: priceValue,
-        currency: 'IDR',
+        currency: "IDR",
       });
     }
-
     const url = paymentLinks[type];
     if (!url) {
-      alert('⚠️ Link pembayaran belum disetting oleh Admin.');
+      alert(
+        isEn
+          ? "Payment link is not configured yet."
+          : "⚠️ Link pembayaran belum disetting oleh Admin.",
+      );
       return;
     }
     setSelectedPlan({ name: planName, url });
@@ -288,378 +487,689 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
   };
 
   const handleFreeAccess = () => {
-    if (typeof window !== 'undefined' && (window as any).fbq) {
-      (window as any).fbq('track', 'Lead', {
-        content_name: 'Buka Member Area',
+    if (typeof window !== "undefined" && (window as any).fbq) {
+      (window as any).fbq("track", "Lead", {
+        content_name: "Buka Member Area",
       });
     }
-    window.location.href = '/member';
+    window.location.href = "/member-area";
   };
 
-  const scrollToPricing = () => {
-    const pricingSection = document.getElementById('pricing-grid');
-    if (pricingSection) pricingSection.scrollIntoView({ behavior: 'smooth' });
-  };
+  const surface = isDarkMode
+    ? "bg-[#090d12] text-slate-100 border-white/10"
+    : "bg-[#f6f8fa] text-slate-900 border-slate-200";
+  const panel = isDarkMode
+    ? "bg-[#101720] border-white/10"
+    : "bg-white border-slate-200 shadow-xs";
+  const muted = isDarkMode ? "text-slate-400" : "text-slate-600";
 
   return (
     <div
       id="pricing-section"
-      className={`w-full max-w-7xl mx-auto font-sans transition-colors duration-300 ${bgBase} md:backdrop-blur-xl rounded-none md:rounded-[2.5rem] border-y md:border border-slate-500/20 p-4 lg:p-16 my-8 md:my-16 shadow-none md:shadow-2xl`}
+      className={`font-clean w-full max-w-6xl mx-auto rounded-none sm:rounded-[2rem] border-y sm:border overflow-hidden my-6 sm:my-12 relative ${surface}`}
     >
-      {/* 0. MANIFESTO / FILOSOFI */}
-      <div
-        className={`relative overflow-hidden rounded-3xl p-8 md:p-12 mb-16 lg:mb-24 border transition-colors duration-500 ${manifestoBg}`}
-      >
-        <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-cyan-600/10 rounded-full blur-[100px] pointer-events-none"></div>
-        <div className="absolute bottom-0 left-0 w-[200px] h-[200px] bg-emerald-600/10 rounded-full blur-[80px] pointer-events-none"></div>
+      <style>{`
+        .gdc-font-artistic {
+          font-family: 'Playfair Display', Georgia, serif;
+          letter-spacing: -0.01em;
+        }
+        @keyframes gdcMarquee {
+          0% { transform: translate3d(0%, 0, 0); }
+          100% { transform: translate3d(-50%, 0, 0); }
+        }
+        .gdc-marquee-track {
+          display: flex;
+          width: max-content;
+          animation: gdcMarquee 26s linear infinite;
+        }
+        .gdc-marquee-box:hover .gdc-marquee-track {
+          animation-play-state: paused;
+        }
+        @keyframes gdcTextLift {
+          0%, 100% { transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg); }
+          50% { transform: translate3d(0, -4px, 24px) rotateX(7deg) rotateY(-2deg); }
+        }
+        @keyframes gdcSheenSweep {
+          0% { transform: translateX(-140%) skewX(-18deg); }
+          100% { transform: translateX(260%) skewX(-18deg); }
+        }
+        .gdc-text-3d-extrude {
+          transform-style: preserve-3d;
+          animation: gdcTextLift 4.2s ease-in-out infinite;
+          text-shadow:
+            0 1px 0 rgba(34, 211, 238, 0.35),
+            0 2px 0 rgba(16, 185, 129, 0.28),
+            0 12px 28px rgba(6, 182, 212, 0.28);
+        }
+        .gdc-sheen-layer {
+          position: relative;
+          overflow: hidden;
+        }
+        .gdc-sheen-layer::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          width: 45%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent);
+          animation: gdcSheenSweep 5.5s ease-in-out infinite;
+          pointer-events: none;
+        }
+        .gdc-3d-wrap {
+          perspective: 1200px;
+        }
+      `}</style>
 
-        <div className="relative z-10 text-center max-w-4xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold tracking-widest uppercase mb-6">
-            <Crown size={14} /> {lang === 'ID' ? 'PRINSIP UTAMA' : 'CORE PRINCIPLE'}
-          </div>
-          <h2
-            className={`text-2xl md:text-5xl font-black mb-8 tracking-tight leading-tight ${manifestoTitleColor}`}
-          >
-            {t.manifestoTitle}
-          </h2>
-          <div className="space-y-6">
-            <p
-              className={`whitespace-pre-line text-base md:text-xl font-medium leading-relaxed italic ${manifestoBodyColor}`}
-            >
-              "{t.manifestoBody}"
-            </p>
-          </div>
-          <div className="mt-10">
-            <div className="h-1 w-24 bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent mx-auto rounded-full"></div>
-          </div>
-        </div>
-      </div>
-
-      {/* 1. HERO HOOK */}
-      <div className="text-center mb-10 lg:mb-24 max-w-5xl mx-auto pt-4 md:pt-0">
-        <div className="inline-block bg-rose-600/90 text-white text-[10px] lg:text-sm font-bold px-4 py-1.5 rounded-full mb-6 md:animate-pulse border border-rose-500 shadow-lg tracking-wider">
-          {t.hookTag}
-        </div>
-        <h2 className={`text-2xl lg:text-6xl font-black mb-6 leading-tight ${textMain}`}>
-          {t.hookTitle} <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 to-emerald-500 block mt-2">
-            {t.hookSub}
+      {/* 1. COMPACT HOOK + 3D LIVING TEXT CALLOUT + INTERACTIVE SANDBOX */}
+      <div className="px-4 sm:px-8 pt-7 pb-6 bg-gradient-to-br from-cyan-500/20 via-emerald-500/10 to-transparent border-b border-inherit">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <ShieldCheck size={13} />
+            {isEn
+              ? "Official Gemini Stack • Privacy First"
+              : "Ekosistem Resmi Gemini • Privasi Terjaga"}
           </span>
+          <span className={`text-[11px] font-mono ${muted}`}>
+            gerbangdigital.com
+          </span>
+        </div>
+
+        {/* 3D Living Briefing Ribbon (mobile-first info hidup) */}
+        <div className="gdc-3d-wrap mb-4">
+          <div className="gdc-sheen-layer gdc-text-3d-extrude rounded-2xl border border-cyan-400/40 bg-gradient-to-r from-[#091522] via-[#0b2526] to-[#08121b] px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-[0_16px_34px_rgba(6,182,212,0.2)]">
+            <button
+              type="button"
+              onClick={() => {
+                setCoachIdx((prev) => (prev + 1) % LIVE_COACH_TIPS.length);
+                document
+                  .getElementById(activeCoach.targetId)
+                  ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }}
+              className="min-w-0 flex-1 flex items-center gap-2.5 text-left"
+            >
+              <Compass size={16} className="text-emerald-300 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[10px] font-mono font-extrabold text-cyan-300 tracking-wider">
+                  {activeCoach.badge}
+                </div>
+                <p className="text-[11px] sm:text-xs font-semibold text-white truncate">
+                  {isEn ? activeCoach.textEn : activeCoach.textId}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {LIVE_COACH_TIPS.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`Info ${idx + 1}`}
+                  onClick={() => setCoachIdx(idx)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    coachIdx === idx
+                      ? "w-4 bg-emerald-400"
+                      : "w-1.5 bg-white/30"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <h2 className="gdc-text-3d-extrude gdc-font-artistic italic font-bold text-2xl sm:text-4xl tracking-tight leading-snug max-w-3xl pr-1">
+          {isEn
+            ? "Build Structured Web & AI Workflows Without Handing Over Control"
+            : "Bangun Web & AI Workflow Terarah Tanpa Menyerahkan Kendali"}
         </h2>
         <p
-          className={`text-sm lg:text-xl leading-relaxed max-w-4xl mx-auto font-medium ${
-            isDarkMode ? 'text-slate-300' : 'text-slate-800'
-          }`}
+          className={`text-xs sm:text-sm mt-2 max-w-2xl leading-relaxed ${muted}`}
         >
-          {t.hookDesc}
+          {isEn
+            ? "Combine Smart-Assist AI interactive validation with a from-scratch fullstack curriculum—keep credentials, code, and decisions yours."
+            : "Gabungkan validasi interaktif Smart-Assist AI dengan kurikulum fullstack dari nol—kredensial, kode, dan keputusan tetap di tanganmu."}
         </p>
+
+        {/* Interactive Role Chips */}
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {ROLE_CHIPS.map((chip, idx) => {
+            const active = selectedRole === idx;
+            return (
+              <button
+                key={chip.name}
+                type="button"
+                onClick={() => setSelectedRole(idx)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all border ${
+                  active
+                    ? "bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 border-transparent shadow-md shadow-emerald-500/20 -translate-y-0.5"
+                    : `${panel} ${muted} hover:border-cyan-500/40`
+                }`}
+              >
+                <span className="gdc-font-artistic italic font-bold">
+                  {chip.name}
+                </span>{" "}
+                <span className="opacity-75">· {chip.tag}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3D Tilt Sandbox Preview */}
+        <div
+          ref={sandboxRef}
+          onMouseMove={handleSandboxMove}
+          onMouseLeave={() => setSandboxTilt({ x: 0, y: 0 })}
+          className="gdc-3d-wrap mt-4"
+        >
+          <div
+            style={{
+              transform: `rotateX(${sandboxTilt.x}deg) rotateY(${sandboxTilt.y}deg)`,
+              transformStyle: "preserve-3d",
+            }}
+            className={`gdc-sheen-layer rounded-2xl border border-cyan-500/35 p-3.5 sm:p-4 transition-transform duration-200 ease-out space-y-3 shadow-[0_14px_32px_rgba(2,6,23,0.35)] ${panel}`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase text-cyan-400">
+                <Terminal size={12} />
+                <span>{activeRole.name} · 3D Live Sandbox</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <input
+                  value={targetScope}
+                  onChange={(e) => setTargetScope(e.target.value)}
+                  aria-label="Target proyek"
+                  className="px-2.5 py-1 rounded-lg text-[11px] bg-black/20 dark:bg-white/5 border border-white/10 focus:outline-none focus:border-emerald-400"
+                />
+                <input
+                  value={audienceScope}
+                  onChange={(e) => setAudienceScope(e.target.value)}
+                  aria-label="Target audiens"
+                  className="px-2.5 py-1 rounded-lg text-[11px] bg-black/20 dark:bg-white/5 border border-white/10 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-semibold break-words">
+                  “{compiledPrompt}”
+                </p>
+                <p className={`text-[11px] ${muted}`}>
+                  Output:{" "}
+                  <span className="text-emerald-400">{activeRole.output}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyPrompt}
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20 transition"
+              >
+                {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
+                <span>{copiedPrompt ? "Tersalin" : "Salin Pola"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
+          <a
+            href="#paket-checkout"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-md shadow-emerald-500/20"
+          >
+            <Sparkles size={15} />
+            {isEn ? "Choose Access Package" : "Pilih Paket Akses"}
+          </a>
+          <button
+            type="button"
+            onClick={handleFreeAccess}
+            className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition ${panel}`}
+          >
+            <PlayCircle size={15} className="text-emerald-500" />
+            {isEn ? "Preview Member Area" : "Cek Member Area Dulu"}
+          </button>
+        </div>
       </div>
 
-      {/* 2. PROBLEM */}
-      <div className={`text-center mb-8 ${textMain}`}>
-        <h3 className="text-xl lg:text-3xl font-bold">{t.probTitle}</h3>
+      {/* 2. LIVE MARQUEE STRIP */}
+      <div className="gdc-marquee-box overflow-hidden border-b border-inherit bg-emerald-500/10 py-2">
+        <div className="gdc-marquee-track whitespace-nowrap text-[11px] font-semibold text-emerald-400">
+          {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((txt, i) => (
+            <span
+              key={`${txt}-${i}`}
+              className="inline-flex items-center gap-2 mx-5"
+            >
+              <span>✦</span>
+              <span>{txt}</span>
+            </span>
+          ))}
+        </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-10 mb-16">
-        {[
-          {
-            icon: <XCircle size={40} />,
-            title: t.prob1,
-            desc: t.prob1Desc,
-            color: 'text-rose-500',
-          },
-          {
-            icon: <AlertTriangle size={40} />,
-            title: t.prob2,
-            desc: t.prob2Desc,
-            color: 'text-amber-500',
-          },
-          {
-            icon: <Lock size={40} />,
-            title: t.prob3,
-            desc: t.prob3Desc,
-            color: isDarkMode ? 'text-slate-400' : 'text-gray-500',
-          },
-        ].map((item, i) => (
+
+      <div className="p-4 sm:p-8 space-y-8">
+        {/* 3. INTERACTIVE 6-STEP 3D BREAKDOWN */}
+        <section className="space-y-3 gdc-3d-wrap">
+          <div className="flex items-center justify-between">
+            <h3 className="gdc-text-3d-extrude gdc-font-artistic italic font-bold text-lg sm:text-2xl tracking-tight flex items-center gap-2 pr-1">
+              <Cpu size={16} className="text-cyan-400 not-italic" />
+              {isEn
+                ? "6-Step 3D Funnel Breakdown"
+                : "Breakdown 3D Alur 6 Langkah"}
+            </h3>
+            <span className={`text-[11px] ${muted}`}>
+              {isEn ? "Tap a node" : "Tap node"}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            {STEP_BREAKDOWN.map((st, idx) => (
+              <button
+                key={st.no}
+                type="button"
+                onClick={() => setActiveStep(idx)}
+                className={`p-2.5 rounded-xl border text-left transition-all ${
+                  activeStep === idx
+                    ? "border-emerald-400 bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 text-emerald-200 -translate-y-1 shadow-[0_12px_24px_rgba(16,185,129,0.22)]"
+                    : `${panel} ${muted} hover:-translate-y-0.5`
+                }`}
+              >
+                <div className="text-[10px] font-mono font-bold">{st.no}</div>
+                <div className="text-[11px] font-bold truncate mt-0.5">
+                  {st.title}
+                </div>
+              </button>
+            ))}
+          </div>
+
           <div
-            key={i}
-            className={`p-6 lg:p-10 rounded-3xl border ${cardBg} flex flex-col items-center text-center md:hover:border-cyan-500/30 transition-all duration-300 md:hover:-translate-y-2 md:hover:shadow-2xl`}
+            className={`gdc-sheen-layer rounded-2xl border border-emerald-500/25 p-4 bg-gradient-to-r from-cyan-500/[0.07] via-transparent to-emerald-500/[0.07] ${panel}`}
           >
-            <div className={`mb-4 ${item.color} p-4 bg-white/5 rounded-full`}>{item.icon}</div>
-            <h4 className={`font-bold text-lg mb-3 ${textMain}`}>{item.title}</h4>
-            <p
-              className={`text-sm leading-relaxed ${
-                isDarkMode ? 'text-slate-300' : 'text-slate-800'
+            <div className="gdc-font-artistic italic font-bold text-base sm:text-lg text-cyan-400">
+              {STEP_BREAKDOWN[activeStep].no} ·{" "}
+              {STEP_BREAKDOWN[activeStep].title}
+            </div>
+            <div className="text-xs sm:text-sm font-semibold mt-1">
+              {STEP_BREAKDOWN[activeStep].summary}
+            </div>
+            <p className={`text-xs mt-1 ${muted}`}>
+              {STEP_BREAKDOWN[activeStep].detail}
+            </p>
+          </div>
+        </section>
+
+        {/* 4. COMPARISON & 2-PHASE CURRICULUM */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className={`rounded-2xl border p-4 sm:p-5 space-y-2.5 ${panel}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="gdc-font-artistic italic font-bold text-base sm:text-lg text-cyan-400 pr-1">
+                {isEn
+                  ? "Instant Lock-In vs Owned System"
+                  : "Instan Pihak Ketiga vs Kendali Sendiri"}
+              </h3>
+              <div className="inline-flex rounded-lg border border-inherit p-0.5 text-[10px]">
+                {(["all", "ownership", "workflow"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setComparisonFilter(tab)}
+                    className={`px-2 py-0.5 rounded-md font-bold capitalize ${
+                      comparisonFilter === tab
+                        ? "bg-cyan-500 text-slate-950"
+                        : muted
+                    }`}
+                  >
+                    {tab === "all"
+                      ? "Semua"
+                      : tab === "ownership"
+                        ? "Aset"
+                        : "Alur"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {visibleComparisons.map((row) => (
+              <div
+                key={row.label}
+                className="rounded-xl border border-inherit p-2.5 text-xs space-y-1"
+              >
+                <div className="font-bold">{row.label}</div>
+                <div className="flex flex-col sm:flex-row sm:justify-between gap-1 text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-rose-400">
+                    <XCircle size={12} /> {row.instant}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                    <CheckCircle size={12} /> {row.builder}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between ${panel}`}
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="gdc-font-artistic italic font-bold text-base sm:text-lg text-emerald-400 pr-1">
+                  {isEn ? "Curriculum Map" : "Peta Kurikulum"}
+                </h3>
+                <div className="inline-flex rounded-lg border border-inherit p-0.5 text-[11px]">
+                  {(["day1", "day2"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setActivePhase(k)}
+                      className={`px-2.5 py-1 rounded-md font-bold transition ${
+                        activePhase === k
+                          ? "bg-emerald-500 text-slate-950"
+                          : muted
+                      }`}
+                    >
+                      {k === "day1"
+                        ? isEn
+                          ? "Phase 1"
+                          : "Fase 1"
+                        : isEn
+                          ? "Phase 2"
+                          : "Fase 2"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden mb-3">
+                <div
+                  style={{ width: `${CURRICULUM[activePhase].progress}%` }}
+                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300"
+                />
+              </div>
+
+              <div className="text-xs font-bold mb-2">
+                {CURRICULUM[activePhase].badge} —{" "}
+                {CURRICULUM[activePhase].title}
+              </div>
+
+              <div className="space-y-2">
+                {CURRICULUM[activePhase].modules.map((m) => (
+                  <div
+                    key={m.code}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-inherit p-2.5 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono text-cyan-400 mr-1.5">
+                        {m.code}
+                      </span>
+                      <span className="font-bold">{m.name}</span>
+                    </div>
+                    <span
+                      className={`text-[11px] text-right shrink-0 ${muted}`}
+                    >
+                      {m.out}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. COMMUNITY PREVIEW & DELIVERABLES */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className={`rounded-2xl border p-4 sm:p-5 space-y-2.5 ${panel}`}>
+            <div className="flex items-center justify-between">
+              <span className="gdc-font-artistic italic font-bold text-sm inline-flex items-center gap-1.5">
+                <MessageSquare
+                  size={14}
+                  className="text-emerald-400 not-italic"
+                />
+                {isEn ? "Member Group Preview" : "Cuplikan Diskusi Komunitas"}
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">
+                ACTIVE
+              </span>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-2.5">
+                <div className="font-bold text-emerald-400 text-[11px]">
+                  Mentor · Alur Rilis
+                </div>
+                <p className="mt-0.5">
+                  Pastikan aturan Firestore & variabel lingkungan rapi sebelum
+                  mengarahkan trafik iklan.
+                </p>
+              </div>
+              <div className="rounded-xl border border-inherit p-2.5">
+                <div className="font-bold text-[11px]">
+                  Peserta · Web Builder
+                </div>
+                <p className={`mt-0.5 ${muted}`}>
+                  Setelah pisahkan alur checkout, halaman lebih ringan dan tidak
+                  membingungkan pengunjung.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${panel}`}>
+            <div className="flex flex-wrap gap-1.5">
+              {DELIVERABLES.map((d, idx) => {
+                const Icon = d.icon;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setActiveDeliv(idx)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                      activeDeliv === idx
+                        ? "border-cyan-500 bg-cyan-500/15 text-cyan-400"
+                        : `border-inherit ${muted}`
+                    }`}
+                  >
+                    <Icon size={12} />
+                    {d.title}
+                  </button>
+                );
+              })}
+            </div>
+            <div>
+              <h4 className="gdc-font-artistic italic font-bold text-base">
+                {DELIVERABLES[activeDeliv].heading}
+              </h4>
+              <p className={`text-xs mt-1 leading-relaxed ${muted}`}>
+                {DELIVERABLES[activeDeliv].desc}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. INTERACTIVE READINESS + 3D PACKAGES + ORDER SUMMARY */}
+        <section
+          id="paket-checkout"
+          className="scroll-mt-24 space-y-4 gdc-3d-wrap"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="gdc-text-3d-extrude gdc-font-artistic italic font-bold text-xl sm:text-3xl pr-1">
+                {isEn
+                  ? "Choose Your Access Tier"
+                  : "Pilih Paket & Lanjutkan Akses"}
+              </h3>
+              <p className={`text-xs ${muted}`}>
+                {isEn
+                  ? "Toggle your needs or tap a 3D card to update checkout."
+                  : "Aktifkan kebutuhanmu atau tap kartu 3D untuk menyesuaikan paket."}
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400 text-[11px] font-mono font-bold self-start">
+              <Clock size={13} />
+              <span>
+                {countdown.days}h : {countdown.hours}j : {countdown.mins}m :{" "}
+                {countdown.secs}d
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              className={`inline-flex items-center gap-1.5 font-semibold ${muted}`}
+            >
+              <SlidersHorizontal size={13} className="text-cyan-400" />
+              Kebutuhan:
+            </span>
+            <button
+              type="button"
+              onClick={() => setNeedsFullstack((v) => !v)}
+              className={`px-3 py-1 rounded-full border text-[11px] font-bold transition ${
+                needsFullstack
+                  ? "border-cyan-400 bg-cyan-500/15 text-cyan-300"
+                  : `${panel} ${muted}`
               }`}
             >
-              {item.desc}
-            </p>
-          </div>
-        ))}
-        <div className="col-span-1 md:col-span-3 mt-2 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-center">
-          <p className="text-sm lg:text-lg font-bold text-emerald-500 flex items-center justify-center gap-2">
-            <ShieldCheck size={20} /> {t.probFooter}
-          </p>
-        </div>
-      </div>
-
-      {/* 3. SOLUSI & RINCIAN ISI */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 mb-16">
-        <div
-          className={`p-8 lg:p-12 rounded-3xl md:rounded-[2.5rem] border border-cyan-500/30 bg-gradient-to-br from-cyan-900/10 to-transparent flex flex-col justify-center relative overflow-hidden`}
-        >
-          <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-[80px] pointer-events-none"></div>
-          <h3 className={`text-xl lg:text-4xl font-black mb-4 relative z-10 ${textMain}`}>
-            {t.solTitle} <br />
-            <span className="text-cyan-500 text-2xl lg:text-4xl mt-2 block">{t.solBrand}</span>
-          </h3>
-          <p
-            className={`text-sm lg:text-lg mb-6 italic relative z-10 ${
-              isDarkMode ? 'text-slate-300' : 'text-slate-800'
-            }`}
-          >
-            "{t.solDesc}"
-          </p>
-          <div className="space-y-4 relative z-10">
-            {t.solList.map((item, i) => (
-              <div
-                key={i}
-                className="flex items-start gap-3 p-3 rounded-xl bg-white/5 border border-white/10"
-              >
-                <CheckCircle size={20} className="text-emerald-500 shrink-0 mt-0.5" />
-                <span className={`text-xs lg:text-base font-bold ${textMain}`}>{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div
-          className={`p-8 lg:p-12 rounded-3xl md:rounded-[2.5rem] border-2 border-dashed ${
-            isDarkMode ? 'border-slate-700 bg-slate-800/30' : 'border-slate-300 bg-slate-50'
-          } flex flex-col justify-center`}
-        >
-          <h3 className={`text-lg lg:text-3xl font-bold text-center mb-8 ${textMain}`}>
-            {t.stackTitle}
-          </h3>
-          <div className="space-y-4 mb-8">
-            {t.stackList.map((item, i) => (
-              <div
-                key={i}
-                className="flex justify-between items-center text-xs lg:text-lg border-b border-gray-500/20 pb-3"
-              >
-                <span
-                  className={`text-left font-bold ${
-                    isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                  }`}
-                >
-                  {item.item}
-                </span>
-                <span className={`font-black whitespace-nowrap ml-2 text-right text-emerald-500`}>
-                  {item.value}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="text-center bg-slate-500/10 p-6 rounded-2xl mb-4">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-[0.2em] mb-2">
-              {t.stackTotalLabel}
-            </p>
-            <p className="text-3xl lg:text-5xl font-black text-slate-400 line-through decoration-rose-500 decoration-2 md:decoration-4">
-              {t.stackTotalValue}
-            </p>
-            <p className="text-xs lg:text-sm text-slate-500 dark:text-slate-400 mt-3">
-              {t.stackBridge}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. PRICING */}
-      <div id="kunci-akses" className={`text-center mb-10 scroll-mt-32 ${textMain}`}>
-        <h3 className="text-2xl lg:text-5xl font-black uppercase tracking-tight">
-          {t.priceTitle}
-        </h3>
-      </div>
-
-      {/* MEMBER AREA ACCESS BANNER */}
-      <div className="max-w-4xl mx-auto mb-10 md:hover:scale-[1.02] transition-transform duration-300">
-        <div className="bg-gradient-to-r from-cyan-600 to-emerald-600 rounded-3xl p-[2px]">
-          <div
-            className={`rounded-[22px] p-6 md:p-8 ${
-              isDarkMode ? 'bg-slate-900' : 'bg-white'
-            } flex flex-col md:flex-row items-center justify-between gap-6`}
-          >
-            <div className="text-center md:text-left flex-1">
-              <div className="inline-flex items-center gap-2 bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold mb-3 border border-emerald-200">
-                <CheckCircle size={14} /> MEMBER PORTAL
-              </div>
-              <h4 className="text-xl md:text-2xl font-black text-slate-800 dark:text-white mb-2">
-                {t.freeTitle}
-              </h4>
-              <p className="text-slate-600 dark:text-slate-300 text-xs md:text-base">{t.freeSub}</p>
-            </div>
+              {needsFullstack ? "✓ Fullstack Web" : "+ Fullstack Web"}
+            </button>
             <button
-              onClick={handleFreeAccess}
-              className="w-full md:w-auto px-6 py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer relative z-10 whitespace-normal md:whitespace-nowrap text-center"
+              type="button"
+              onClick={() => setNeedsAutomation((v) => !v)}
+              className={`px-3 py-1 rounded-full border text-[11px] font-bold transition ${
+                needsAutomation
+                  ? "border-emerald-400 bg-emerald-500/15 text-emerald-300"
+                  : `${panel} ${muted}`
+              }`}
             >
-              <PlayCircle size={20} className="shrink-0" /> {t.freeBtn}
+              {needsAutomation ? "✓ AI Otomasi" : "+ AI Otomasi"}
             </button>
           </div>
-        </div>
-      </div>
 
-      {/* PRICING GRID */}
-      <div
-        id="pricing-grid"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-end mb-24 relative px-2"
-      >
-        {/* STARTER */}
-        <div
-          className={`rounded-3xl md:rounded-[2rem] p-6 lg:p-10 border ${cardBg} h-full flex flex-col justify-between`}
-        >
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-500 mb-2">
-              <Sparkles size={14} /> JALUR VALIDASI AI
-            </div>
-            <h4 className="font-bold text-slate-700 dark:text-slate-200 text-lg lg:text-2xl mb-1">
-              {t.p1Name}
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 font-bold">{t.p1Sub}</p>
-            <div className="text-3xl lg:text-5xl font-black mb-6 text-slate-900 dark:text-white">
-              {t.p1Price}
-            </div>
-            <ul className="space-y-3 mb-8 text-left">
-              {t.p1Feat.map((f, i) => (
-                <li
-                  key={i}
-                  className="flex gap-3 text-xs lg:text-base font-bold text-slate-700 dark:text-slate-300"
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {(["basic", "premium", "pro"] as PlanKey[]).map((key) => {
+              const p = plans[key];
+              const isSelected = selectedPlanKey === key;
+              return (
+                <div
+                  key={key}
+                  onClick={() => setSelectedPlanKey(key)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && setSelectedPlanKey(key)
+                  }
+                  className={`gdc-sheen-layer cursor-pointer rounded-2xl border p-4 flex flex-col justify-between transition-all duration-200 ${
+                    isSelected
+                      ? "border-emerald-400 ring-2 ring-emerald-500/25 bg-gradient-to-b from-emerald-500/[0.14] to-cyan-500/[0.05] -translate-y-1.5 shadow-[0_20px_38px_rgba(16,185,129,0.22)]"
+                      : `${panel} hover:border-cyan-500/40 hover:-translate-y-0.5`
+                  }`}
                 >
-                  <span className="text-emerald-500">•</span> {f}
-                </li>
-              ))}
-            </ul>
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400">
+                        {p.badge}
+                      </span>
+                      {isSelected && (
+                        <CheckCircle size={15} className="text-emerald-400" />
+                      )}
+                    </div>
+                    <h4 className="gdc-text-3d-extrude gdc-font-artistic italic font-bold text-lg sm:text-xl mt-2.5 pr-1">
+                      {p.name}
+                    </h4>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="text-xl font-black">{p.priceLabel}</span>
+                      {"strikeLabel" in p && p.strikeLabel && (
+                        <span className={`text-[11px] line-through ${muted}`}>
+                          {p.strikeLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-xs mt-1.5 ${muted}`}>{p.desc}</p>
+                    <ul className="mt-3 space-y-1.5 text-xs">
+                      {p.features.map((f) => (
+                        <li key={f} className="flex items-start gap-1.5">
+                          <span className="text-emerald-400 font-bold">•</span>
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <button
-            onClick={() => handleBuy(t.p1Name, 'basic', 149000)}
-            className="w-full py-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all active:scale-95"
-          >
-            {t.p1Btn}
-          </button>
-        </div>
 
-        {/* BUILDER */}
-        <div
-          className={`rounded-3xl md:rounded-[2rem] p-6 lg:p-10 border ${cardBg} h-full flex flex-col justify-between`}
-        >
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-500 mb-2">
-              <Terminal size={14} /> FONDASI DARI NOL
-            </div>
-            <h4 className="font-bold text-slate-700 dark:text-slate-200 text-lg lg:text-2xl mb-1">
-              {t.p2Name}
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 font-bold">{t.p2Sub}</p>
-            <div className="text-3xl lg:text-5xl font-black mb-6 text-slate-900 dark:text-white">
-              {t.p2Price}
-            </div>
-            <ul className="space-y-3 mb-8 text-left">
-              {t.p2Feat.map((f, i) => (
-                <li
-                  key={i}
-                  className="flex gap-3 text-xs lg:text-base font-bold text-slate-700 dark:text-slate-300"
-                >
-                  <span className="text-blue-500">•</span> {f}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <button
-            onClick={() => handleBuy(t.p2Name, 'premium', 560000)}
-            className="w-full py-4 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all active:scale-95"
+          {/* Order Summary Bar */}
+          <div
+            className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${panel}`}
           >
-            {t.p2Btn}
-          </button>
-        </div>
-
-        {/* COMPLETE BLUEPRINT */}
-        <div
-          className={`relative rounded-3xl md:rounded-[2.5rem] p-8 lg:p-12 border-2 border-emerald-500 shadow-none md:shadow-[0_0_60px_rgba(16,185,129,0.2)] ${
-            isDarkMode ? 'bg-slate-800' : 'bg-white'
-          } transform lg:-translate-y-8 z-10 flex flex-col justify-between h-full`}
-        >
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gradient-to-r from-cyan-600 to-emerald-600 text-white text-xs lg:text-base font-bold px-6 lg:px-10 py-2 lg:py-3 rounded-full shadow-lg whitespace-nowrap tracking-wide">
-            {t.p3Badge}
-          </div>
-          <div>
-            <div className="text-center mb-6 mt-4">
-              <h4 className="font-black text-emerald-600 dark:text-emerald-400 text-xl lg:text-3xl">
-                {t.p3Name}
-              </h4>
-              <p className="text-xs lg:text-base text-slate-600 dark:text-slate-300 mb-4 font-black">
-                {t.p3Sub}
-              </p>
-              <div className="flex flex-col items-center justify-center gap-1">
-                <span className="text-xs lg:text-base text-slate-500 line-through font-bold">
-                  {t.p3Strike}
-                </span>
-                <span className="text-4xl lg:text-6xl font-black text-slate-900 dark:text-white">
-                  {t.p3Price}
+            <div className="text-xs">
+              <div className={muted}>
+                {isEn ? "Selected Package" : "Paket Terpilih"}
+              </div>
+              <div className="text-sm font-extrabold">
+                <span className="gdc-font-artistic italic font-bold text-base">
+                  {activePlanObj.name}
+                </span>{" "}
+                —{" "}
+                <span className="text-emerald-400">
+                  {activePlanObj.priceLabel}
                 </span>
               </div>
             </div>
-            <ul className="space-y-4 mb-10 text-left">
-              {t.p3Feat.map((f, i) => (
-                <li
-                  key={i}
-                  className="flex gap-3 items-start text-xs lg:text-lg font-bold text-slate-800 dark:text-slate-100"
-                >
-                  <CheckCircle size={24} className="text-emerald-500 shrink-0 mt-0.5" />{' '}
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
+            <button
+              type="button"
+              onClick={() =>
+                handleBuy(
+                  activePlanObj.name,
+                  activePlanObj.key,
+                  activePlanObj.priceNum,
+                )
+              }
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-md shadow-emerald-500/20"
+            >
+              <span>{isEn ? "Continue to Payment" : "Lanjut Pembayaran"}</span>
+              <ArrowRight size={15} />
+            </button>
           </div>
-          <button
-            onClick={() => handleBuy(t.p3Name, 'pro', 890000)}
-            className="w-full py-5 bg-gradient-to-r from-cyan-600 to-emerald-600 text-white font-bold rounded-2xl shadow-lg md:hover:scale-105 transition text-lg lg:text-xl tracking-wide flex items-center justify-center gap-2"
-          >
-            {t.p3Btn} <ArrowRight size={24} />
-          </button>
-        </div>
-      </div>
+        </section>
 
-      {/* 5. GARANSI & CLOSING */}
-      <div className="text-center border-t border-slate-500/20 pt-10">
-        <div className="inline-block p-6 rounded-3xl bg-emerald-500/5 border border-emerald-500/20 mb-8 max-w-4xl mx-auto">
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <ShieldCheck size={32} className="text-emerald-500" />
-            <h4 className="font-bold text-xl lg:text-3xl text-emerald-600">
-              {t.guaranteeTitle}
-            </h4>
+        {/* 7. COMPACT GUARANTEE + FAQ ACCORDION */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="gdc-sheen-layer rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col justify-between">
+            <div>
+              <div className="gdc-font-artistic italic font-bold text-base inline-flex items-center gap-1.5 text-emerald-400">
+                <Lock size={14} className="not-italic" />
+                {isEn ? "100% Guarantee" : "Garansi 100% Uang Kembali"}
+              </div>
+              <p className="text-xs mt-2 leading-relaxed">
+                {isEn
+                  ? "If the content does not match what was promised after review, request a refund under the stated terms."
+                  : "Jika materi tidak sesuai atau tidak membantu setelah dipelajari, pengajuan mengikuti ketentuan garansi yang berlaku."}
+              </p>
+            </div>
           </div>
-          <p
-            className={`text-sm lg:text-xl leading-relaxed font-medium ${
-              isDarkMode ? 'text-slate-300' : 'text-slate-700'
-            }`}
+
+          <div
+            className={`lg:col-span-2 rounded-2xl border divide-y divide-inherit ${panel}`}
           >
-            {t.guaranteeDesc}
-          </p>
-        </div>
-        <div className="max-w-4xl mx-auto">
-          <h3 className={`text-xl lg:text-5xl font-black mb-6 ${textMain}`}>{t.closingHead}</h3>
-          <p
-            className={`whitespace-pre-line text-lg lg:text-2xl mb-8 leading-relaxed font-medium italic ${
-              isDarkMode ? 'text-slate-300' : 'text-slate-700'
-            }`}
-          >
-            "{t.closingText}"
-          </p>
-          <button
-            onClick={scrollToPricing}
-            className="w-full md:w-auto px-8 py-4 bg-gradient-to-r from-cyan-600 to-emerald-600 text-white font-bold rounded-full shadow-lg md:hover:scale-105 transition-all duration-300 text-lg md:text-2xl flex items-center justify-center gap-3 mx-auto"
-          >
-            {t.finalBtn} <ArrowRight size={24} />
-          </button>
-        </div>
+            {FAQS.map((item, idx) => {
+              const open = openFaq === idx;
+              return (
+                <div key={item.q} className="p-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(open ? null : idx)}
+                    className="w-full flex items-center justify-between gap-3 text-left text-xs sm:text-sm font-bold"
+                  >
+                    <span>{item.q}</span>
+                    <ChevronDown
+                      size={16}
+                      className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {open && (
+                    <p className={`text-xs mt-2 leading-relaxed ${muted}`}>
+                      {item.a}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       </div>
 
       <PaymentHandler

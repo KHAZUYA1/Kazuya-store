@@ -20,6 +20,7 @@ const Navbar = () => {
   const navigate = useNavigate();
 
   const [brandName, setBrandName] = useState('');
+  const [brandSymbol, setBrandSymbol] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [logoError, setLogoError] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -66,6 +67,7 @@ const Navbar = () => {
         if (docSnap.exists()) {
           const data = docSnap.data();
           if (data.siteName) setBrandName(data.siteName);
+          if (typeof data.brandSymbol === 'string') setBrandSymbol(data.brandSymbol);
           if (data.logoUrl) {
             setLogoUrl(data.logoUrl);
             setLogoError(false);
@@ -108,6 +110,9 @@ const Navbar = () => {
   };
 
   const displayBrand = brandName || 'Smart-Assist AI & Fullstack Blueprint';
+  const displaySymbol = (brandSymbol.trim() || displayBrand.charAt(0) || 'G')
+    .slice(0, 2)
+    .toUpperCase();
 
   const tickerSlides: TickerSlide[] = isEN
     ? [
@@ -240,7 +245,7 @@ const Navbar = () => {
               <div className="flex items-center gap-3">
                 <div className="relative w-9 h-9 sm:w-10 sm:h-10 transform group-hover:rotate-6 transition-transform">
                   <div className="relative w-full h-full bg-gradient-to-br from-cyan-500 to-emerald-500 rounded-xl flex items-center justify-center text-slate-950 font-black text-lg shadow-lg">
-                    {displayBrand.charAt(0).toUpperCase()}
+                    {displaySymbol}
                   </div>
                 </div>
                 <span className="font-black text-sm sm:text-base md:text-lg tracking-tight text-slate-900 dark:text-white">
