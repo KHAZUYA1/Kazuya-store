@@ -1,155 +1,345 @@
-import { useState, useEffect } from 'react'; 
-import RevealOnScroll from './RevealOnScroll';
-import { useLanguage } from '../context/LanguageContext';
+import React, { useState, useEffect, useRef } from "react";
+import RevealOnScroll from "./RevealOnScroll";
+import { useLanguage } from "../context/LanguageContext";
+
+interface PillarItem {
+  key: "coding" | "strategy" | "ecosystem";
+  icon: string;
+  title: string;
+  desc: string;
+  badge: string;
+  deliverable: string;
+  anchorTarget: string;
+}
 
 const CTASection = () => {
   const { currentLang } = useLanguage();
-  
-  // --- 1. STATE UNTUK DETEKSI LAYAR (Hybrid Logic) ---
   const [isDesktop, setIsDesktop] = useState(false);
+  const [activePillar, setActivePillar] = useState<
+    "coding" | "strategy" | "ecosystem"
+  >("ecosystem");
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [goals, setGoals] = useState({
+    aiValidation: true,
+    fullstack: true,
+    monetization: true,
+  });
+  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-      const checkScreen = () => setIsDesktop(window.innerWidth > 768);
-      checkScreen(); // Cek awal
-      window.addEventListener('resize', checkScreen);
-      return () => window.removeEventListener('resize', checkScreen);
+    const checkScreen = () => setIsDesktop(window.innerWidth > 768);
+    checkScreen();
+    window.addEventListener("resize", checkScreen);
+    return () => window.removeEventListener("resize", checkScreen);
   }, []);
 
-  // FUNGSI PELACAK KLIK (PIXEL LEAD)
   const handleTrackLead = () => {
-    if ((window as any).fbq) {
-      (window as any).fbq('track', 'Lead', {
-        content_name: 'Klik Tombol CTA Akhir',
-        currency: 'IDR',
-        value: 0 
+    if (typeof window !== "undefined" && (window as any).fbq) {
+      (window as any).fbq("track", "Lead", {
+        content_name: `Klik Tombol CTA Akhir (${activePillar})`,
+        currency: "IDR",
+        value: 0,
       });
-      console.log("Pixel Fired: Lead");
     }
   };
 
-  // --- 2. COPYWRITING BARU (Gerbang Digital Concept) ---
-  const content: any = {
-    ID: {
-      titlePart1: "Jangan Biarkan",
-      titlePart2: "Masa Depan Tertinggal",
-      subtitle: "Saatnya mengambil kendali penuh atas aset digital Anda. Bergabunglah dengan ekosistem pembelajaran paling lengkap:",
-      webTitle: "Coding Mastery",
-      webDesc: "Kuasai skill coding modern dari nol sampai mahir tanpa perlu kuliah IT.",
-      bookTitle: "Business Strategy",
-      bookDesc: "Blueprint rahasia memonetisasi skill coding menjadi mesin penghasilan.",
-      courseTitle: "Full Ecosystem",
-      courseDesc: "Akses ratusan source code premium, tools, dan komunitas eksklusif.",
-      button: "GABUNG GERBANG DIGITAL SEKARANG",
-      limitedSlot: "⚠️ Peringatan: Harga akan naik setelah kuota promo habis."
-    },
-    EN: {
-      titlePart1: "Don't Let Your",
-      titlePart2: "Future Fall Behind",
-      subtitle: "It's time to take full control of your digital assets. Join the most complete learning ecosystem:",
-      webTitle: "Coding Mastery",
-      webDesc: "Master modern coding skills from zero to hero without an IT degree.",
-      bookTitle: "Business Strategy",
-      bookDesc: "Secret blueprint to monetize coding skills into income machines.",
-      courseTitle: "Full Ecosystem",
-      courseDesc: "Access hundreds of premium source codes, tools, and exclusive community.",
-      button: "JOIN GERBANG DIGITAL NOW",
-      limitedSlot: "⚠️ Warning: Price will increase after promo quota ends."
-    },
-    // ... (Bahasa lain bisa disesuaikan atau pakai default EN sementara) ...
-    JP: { titlePart1: "未来を", titlePart2: "取り残さないで", subtitle: "デジタル資産を完全にコントロールする時が来ました。", webTitle: "コーディング習得", webDesc: "IT学位なしでゼロからプロへ。", bookTitle: "ビジネス戦略", bookDesc: "スキルを収益化する青写真。", courseTitle: "完全なエコシステム", courseDesc: "ソースコードとコミュニティへのアクセス。", button: "今すぐ参加する", limitedSlot: "⚠️ 警告：プロモ終了後、価格が上昇します。" },
-    KR: { titlePart1: "미래가", titlePart2: "뒤처지게 하지 마세요", subtitle: "디지털 자산을 완전히 통제할 때입니다.", webTitle: "코딩 마스터리", webDesc: "IT 학위 없이 제로에서 프로까지.", bookTitle: "비즈니스 전략", bookDesc: "기술을 수익화하는 청사진.", courseTitle: "풀 에코시스템", courseDesc: "소스 코드 및 커뮤니티 액세스.", button: "지금 가입하세요", limitedSlot: "⚠️ 경고: 프로모션 종료 후 가격 인상." },
-    CN: { titlePart1: "不要让", titlePart2: "未来落后", subtitle: "是时候完全掌控您的数字资产了。", webTitle: "编程精通", webDesc: "无需IT学位，从零到精通。", bookTitle: "商业策略", bookDesc: "将技能转化为收入的蓝图。", courseTitle: "完整生态系统", courseDesc: "访问源代码和社区。", button: "立即加入", limitedSlot: "⚠️ 警告：促销结束后价格将上涨。" },
-    MY: { titlePart1: "Jangan Biarkan", titlePart2: "Masa Depan Tertinggal", subtitle: "Masa untuk mengawal aset digital anda sepenuhnya.", webTitle: "Penguasaan Koding", webDesc: "Kuasai koding moden tanpa ijazah IT.", bookTitle: "Strategi Bisnes", bookDesc: "Rahsia menukar skil menjadi pendapatan.", courseTitle: "Ekosistem Lengkap", courseDesc: "Akses kod sumber dan komuniti.", button: "SERTAI SEKARANG", limitedSlot: "⚠️ Amaran: Harga akan naik selepas kuota tamat." },
-    VN: { titlePart1: "Đừng để", titlePart2: "Tương lai bị bỏ lại", subtitle: "Đã đến lúc kiểm soát hoàn toàn tài sản kỹ thuật số của bạn.", webTitle: "Thành thạo Coding", webDesc: "Từ con số 0 đến chuyên gia không cần bằng IT.", bookTitle: "Chiến lược Kinh doanh", bookDesc: "Bản thiết kế kiếm tiền từ kỹ năng.", courseTitle: "Hệ sinh thái đầy đủ", courseDesc: "Truy cập mã nguồn và cộng đồng.", button: "THAM GIA NGAY", limitedSlot: "⚠️ Cảnh báo: Giá sẽ tăng sau khi khuyến mãi kết thúc." },
-    TH: { titlePart1: "อย่าปล่อยให้", titlePart2: "อนาคตถูกทิ้งไว้ข้างหลัง", subtitle: "ถึงเวลาควบคุมสินทรัพย์ดิจิทัลของคุณอย่างเต็มที่", webTitle: "ความเชี่ยวชาญด้านโค้ด", webDesc: "เก่งโค้ดได้โดยไม่ต้องจบไอที", bookTitle: "กลยุทธ์ธุรกิจ", bookDesc: "พิมพ์เขียวสร้างรายได้จากทักษะ", courseTitle: "ระบบนิเวศเต็มรูปแบบ", courseDesc: "เข้าถึงซอร์สโค้ดและชุมชน", button: "เข้าร่วมทันที", limitedSlot: "⚠️ คำเตือน: ราคาจะปรับขึ้นหลังหมดโปรโมชั่น" },
-    RU: { titlePart1: "Не дайте", titlePart2: "Будущему отстать", subtitle: "Пришло время взять под контроль свои цифровые активы.", webTitle: "Мастерство Кодинга", webDesc: "Освойте кодинг с нуля без диплома IT.", bookTitle: "Бизнес Стратегия", bookDesc: "Схема превращения навыков в доход.", courseTitle: "Полная Экосистема", courseDesc: "Доступ к исходным кодам и сообществу.", button: "ПРИСОЕДИНЯЙТЕСЬ СЕЙЧАС", limitedSlot: "⚠️ Предупреждение: Цена вырастет после окончания промо." }
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDesktop || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ x: -py * 6, y: px * 8 });
   };
 
-  const t = content[currentLang] || content['ID'];
+  const content: Record<
+    string,
+    {
+      eyebrow: string;
+      titlePart1: string;
+      titlePart2: string;
+      subtitle: string;
+      pillars: PillarItem[];
+      button: string;
+      secondaryBtn: string;
+      limitedSlot: string;
+      goalLabels: {
+        aiValidation: string;
+        fullstack: string;
+        monetization: string;
+      };
+    }
+  > = {
+    ID: {
+      eyebrow: "gerbangdigital.com • Siap Eksekusi",
+      titlePart1: "Jangan Biarkan",
+      titlePart2: "Masa Depan Tertinggal",
+      subtitle:
+        "Saatnya mengambil kendali penuh atas aset digital Anda dengan alur belajar yang terstruktur dan transparan:",
+      pillars: [
+        {
+          key: "coding",
+          icon: "💻",
+          badge: "Fondasi",
+          title: "Coding Mastery",
+          desc: "Kuasai skill coding modern dari nol sampai mahir tanpa perlu kuliah IT.",
+          deliverable: "Struktur React, state, & routing siap rawat",
+          anchorTarget: "#pricing-section",
+        },
+        {
+          key: "strategy",
+          icon: "📈",
+          badge: "Arah",
+          title: "Business Strategy",
+          desc: "Blueprint memonetisasi skill teknis menjadi alur produk & layanan yang jelas.",
+          deliverable: "Pemetaan penawaran, harga, & alur checkout",
+          anchorTarget: "#paket-checkout",
+        },
+        {
+          key: "ecosystem",
+          icon: "🚀",
+          badge: "Direkomendasikan",
+          title: "Full Ecosystem",
+          desc: "Akses source code, validasi AI, dan komunitas untuk menjaga kendali aset.",
+          deliverable: "Smart-Assist AI + Fullstack + kontrol penuh aset",
+          anchorTarget: "#paket-checkout",
+        },
+      ],
+      button: "GABUNG GERBANG DIGITAL SEKARANG",
+      secondaryBtn: "Cek Paket & Blueprint ↑",
+      limitedSlot:
+        "⚠️ Info: Ketentuan promo & akses dapat berubah sewaktu-waktu.",
+      goalLabels: {
+        aiValidation: "Validasi AI",
+        fullstack: "Fullstack Web",
+        monetization: "Otomasi & Funnel",
+      },
+    },
+    EN: {
+      eyebrow: "gerbangdigital.com • Ready to Execute",
+      titlePart1: "Don't Let Your",
+      titlePart2: "Future Fall Behind",
+      subtitle:
+        "Take full control of your digital assets with a structured, transparent learning funnel:",
+      pillars: [
+        {
+          key: "coding",
+          icon: "💻",
+          badge: "Foundation",
+          title: "Coding Mastery",
+          desc: "Build modern coding skills from scratch without an IT degree.",
+          deliverable: "Maintainable React, state & routing base",
+          anchorTarget: "#pricing-section",
+        },
+        {
+          key: "strategy",
+          icon: "📈",
+          badge: "Direction",
+          title: "Business Strategy",
+          desc: "Blueprint to package technical skills into clear products and offers.",
+          deliverable: "Offer mapping, pricing & checkout flow",
+          anchorTarget: "#paket-checkout",
+        },
+        {
+          key: "ecosystem",
+          icon: "🚀",
+          badge: "Recommended",
+          title: "Full Ecosystem",
+          desc: "Source code templates, AI validation, and community for owned assets.",
+          deliverable: "Smart-Assist AI + Fullstack + asset control",
+          anchorTarget: "#paket-checkout",
+        },
+      ],
+      button: "JOIN GERBANG DIGITAL NOW",
+      secondaryBtn: "Check Plans & Blueprint ↑",
+      limitedSlot:
+        "⚠️ Note: Promo availability and access terms are subject to change.",
+      goalLabels: {
+        aiValidation: "AI Validation",
+        fullstack: "Fullstack Web",
+        monetization: "Automation & Funnel",
+      },
+    },
+  };
 
-  // --- CONTENT KARTU ---
+  const t = content[currentLang] || content["ID"];
+  const selectedItem =
+    t.pillars.find((p) => p.key === activePillar) || t.pillars[2];
+
+  const activeGoalCount = Object.values(goals).filter(Boolean).length;
+  const recommendedTier =
+    activeGoalCount === 3
+      ? "Complete Blueprint (VIP)"
+      : activeGoalCount === 2
+        ? "Builder Pack"
+        : "Starter Pack";
+
   const CardContent = (
-    <div className="relative bg-slate-100 dark:bg-gradient-to-br dark:from-slate-900 dark:via-slate-800 dark:to-black rounded-[2rem] p-8 md:p-12 overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 text-center transition-all duration-500">
-      
-      {/* Background Effects */}
-      <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
-        <div className="absolute top-[-50%] left-[-20%] w-[500px] h-[500px] bg-red-500/10 dark:bg-red-500/20 rounded-full blur-[100px] animate-pulse"></div>
-        <div className="absolute bottom-[-50%] right-[-20%] w-[500px] h-[500px] bg-blue-600/10 dark:bg-blue-600/20 rounded-full blur-[100px] animate-pulse"></div>
-      </div>
-
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.05] dark:opacity-10 mix-blend-overlay"></div>
-
-      <div className="relative z-10 max-w-5xl mx-auto space-y-8">
-        
-        <h2 className="text-3xl md:text-5xl font-black text-slate-900 dark:text-white leading-tight transition-colors">
-          {t.titlePart1} <br className="hidden md:block"/>
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-600 to-orange-500 dark:from-red-400 dark:to-orange-400">
-            {t.titlePart2}
+    <div
+      ref={cardRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+      style={{
+        transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+        transformStyle: "preserve-3d",
+      }}
+      className="cta-sheen relative bg-white/95 dark:bg-[#0b1119]/95 rounded-2xl sm:rounded-[2rem] p-5 sm:p-10 overflow-hidden shadow-[0_20px_50px_rgba(2,6,23,0.4)] border border-cyan-400/25 transition-transform duration-200 ease-out"
+    >
+      <div className="relative z-10 max-w-5xl mx-auto space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 w-fit">
+            {t.eyebrow}
           </span>
-        </h2>
-        
-        <p className="text-slate-600 dark:text-slate-300 text-lg md:text-xl leading-relaxed max-w-2xl mx-auto transition-colors">
-          {t.subtitle}
-        </p>
-
-        {/* 3 POIN UTAMA (ICON BARU) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left mt-8">
-          {/* Card 1 */}
-          <div className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 p-6 rounded-2xl hover:bg-slate-50 dark:hover:bg-white/10 transition-colors shadow-sm">
-            <div className="text-3xl mb-3 p-3 bg-blue-100 dark:bg-blue-900/30 w-fit rounded-lg">💻</div>
-            <h3 className="text-slate-900 dark:text-white font-bold text-lg mb-2">{t.webTitle}</h3>
-            <p className="text-slate-500 dark:text-slate-400 text-sm">{t.webDesc}</p>
-          </div>
-
-          {/* Card 2 */}
-          <div className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 p-6 rounded-2xl hover:bg-slate-50 dark:hover:bg-white/10 transition-colors shadow-sm">
-            <div className="text-3xl mb-3 p-3 bg-green-100 dark:bg-green-900/30 w-fit rounded-lg">📈</div>
-            <h3 className="text-slate-900 dark:text-white font-bold text-lg mb-2">{t.bookTitle}</h3>
-            <p className="text-slate-500 dark:text-slate-400 text-sm">{t.bookDesc}</p>
-          </div>
-
-          {/* Card 3 (Highlight) */}
-          <div className="bg-gradient-to-br from-red-50 to-orange-50 dark:from-red-900/20 dark:to-orange-900/20 border border-red-200 dark:border-red-500/30 p-6 rounded-2xl hover:scale-105 transition-transform shadow-lg">
-            <div className="text-3xl mb-3 p-3 bg-red-100 dark:bg-red-900/50 w-fit rounded-lg">🚀</div>
-            <h3 className="text-red-600 dark:text-red-400 font-bold text-lg mb-2">{t.courseTitle}</h3>
-            <p className="text-slate-700 dark:text-slate-300 text-sm font-medium">{t.courseDesc}</p>
-          </div>
+          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            Rekomendasi:{" "}
+            <strong className="text-emerald-400">{recommendedTier}</strong>
+          </span>
         </div>
 
-        {/* BUTTON ACTION */}
-        <div className="flex flex-col items-center justify-center gap-4 pt-8">
-          <a 
-            href="https://lynk.id/yudapamungkas" 
-            target="_blank" 
-            rel="noreferrer"
-            onClick={handleTrackLead}
-            className="w-full md:w-auto px-12 py-5 bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold rounded-full shadow-[0_0_20px_rgba(37,99,235,0.5)] hover:shadow-[0_0_30px_rgba(37,99,235,0.7)] hover:scale-105 transition-all duration-300 flex items-center justify-center gap-3 text-lg uppercase tracking-wider group"
-          >
-            {t.button} <span className="group-hover:translate-x-1 transition-transform">👉</span>
-          </a>
-          
-          <p className="text-xs md:text-sm text-red-500 dark:text-red-400 font-semibold animate-pulse mt-2">
-            {t.limitedSlot}
+        <div className="text-center sm:text-left space-y-2">
+          <h2 className="cta-font-artistic cta-text-3d italic font-bold text-2xl sm:text-4xl lg:text-5xl text-slate-900 dark:text-white leading-tight tracking-tight pr-1">
+            {t.titlePart1}{" "}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">
+              {t.titlePart2}
+            </span>
+          </h2>
+          <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-base max-w-2xl leading-relaxed">
+            {t.subtitle}
           </p>
         </div>
 
+        {/* Checklist Tujuan Interaktif (Mobile-first) */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {(Object.keys(goals) as Array<keyof typeof goals>).map((key) => {
+            const active = goals[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() =>
+                  setGoals((prev) => ({ ...prev, [key]: !prev[key] }))
+                }
+                className={`px-3 py-1.5 rounded-full border text-[11px] font-bold transition-all ${
+                  active
+                    ? "border-emerald-400 bg-emerald-500/15 text-emerald-300 shadow-xs"
+                    : "border-slate-300 dark:border-white/10 text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {active ? "✓ " : "+ "}
+                {t.goalLabels[key]}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3 PILLAR CARDS (INTERAKTIF 3D) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+          {t.pillars.map((item) => {
+            const isSelected = item.key === activePillar;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActivePillar(item.key)}
+                className={`text-left rounded-2xl border p-4 transition-all ${
+                  isSelected
+                    ? "border-emerald-400 bg-gradient-to-br from-cyan-500/15 to-emerald-500/15 ring-2 ring-emerald-500/25 -translate-y-1 shadow-[0_14px_30px_rgba(16,185,129,0.2)]"
+                    : "border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.03] hover:border-cyan-500/40 hover:-translate-y-0.5"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xl">{item.icon}</span>
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400">
+                    {item.badge}
+                  </span>
+                </div>
+                <h3 className="cta-font-artistic italic font-bold text-slate-900 dark:text-white text-lg sm:text-xl pr-1">
+                  {item.title}
+                </h3>
+                <p className="text-slate-600 dark:text-slate-400 text-xs mt-1 leading-relaxed">
+                  {item.desc}
+                </p>
+                <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-white/10 text-[11px] font-semibold text-emerald-400">
+                  → {item.deliverable}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ACTION BAR */}
+        <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-200/80 dark:border-white/10">
+          <p className="text-[11px] text-amber-400 font-medium">
+            {t.limitedSlot}
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <a
+              href={selectedItem.anchorTarget}
+              className="px-4 py-3 rounded-xl border border-slate-300 dark:border-white/15 text-slate-800 dark:text-slate-200 font-bold text-xs text-center hover:bg-slate-100 dark:hover:bg-white/5 transition"
+            >
+              {t.secondaryBtn}
+            </a>
+            <a
+              href="https://lynk.id/yudapamungkas"
+              target="_blank"
+              rel="noreferrer"
+              onClick={handleTrackLead}
+              className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm text-center hover:brightness-105 transition flex items-center justify-center gap-2 shadow-[0_10px_24px_rgba(16,185,129,0.25)]"
+            >
+              <span>{t.button}</span>
+              <span>→</span>
+            </a>
+          </div>
+        </div>
       </div>
     </div>
   );
 
   return (
-    <section id="cta" className="py-24 relative overflow-hidden z-20 transition-colors duration-500">
-      <div className="container mx-auto px-6">
-        {/* LOGIC HYBRID: Desktop pakai RevealOnScroll, Mobile langsung Render */}
+    <section
+      id="cta"
+      style={{ perspective: "1200px" }}
+      className="cta-font-clean py-10 sm:py-14 relative overflow-hidden z-20"
+    >
+      <style>{`
+        .cta-font-artistic {
+          font-family: 'Playfair Display', Georgia, serif;
+          letter-spacing: -0.01em;
+        }
+        .cta-font-clean {
+          font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        }
+        @keyframes ctaTextFloat {
+          0%, 100% { transform: translate3d(0, 0, 0) rotateX(0deg); }
+          50% { transform: translate3d(0, -3px, 16px) rotateX(5deg); }
+        }
+        .cta-text-3d {
+          transform-style: preserve-3d;
+          animation: ctaTextFloat 4.2s ease-in-out infinite;
+          text-shadow:
+            0 1px 0 rgba(34, 211, 238, 0.35),
+            0 12px 26px rgba(16, 185, 129, 0.22);
+        }
+        @keyframes ctaSheen {
+          0% { transform: translateX(-140%) skewX(-18deg); }
+          100% { transform: translateX(260%) skewX(-18deg); }
+        }
+        .cta-sheen::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          width: 40%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+          animation: ctaSheen 6s ease-in-out infinite;
+          pointer-events: none;
+        }
+      `}</style>
+
+      <div className="max-w-6xl mx-auto px-3 sm:px-6">
         {isDesktop ? (
-            <RevealOnScroll>
-                {CardContent}
-            </RevealOnScroll>
+          <RevealOnScroll>{CardContent}</RevealOnScroll>
         ) : (
-            // Di Mobile, langsung tampilkan kontennya (Tanpa efek blur/muncul yang berat)
-            <div>
-                {CardContent}
-            </div>
+          <div>{CardContent}</div>
         )}
       </div>
     </section>

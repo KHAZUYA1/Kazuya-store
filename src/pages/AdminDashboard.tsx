@@ -1,25 +1,27 @@
-import React, { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
-import { signOut } from 'firebase/auth';
+import React, { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
+import { signOut } from "firebase/auth";
 import {
   collection,
   getDocs,
   deleteDoc,
   doc,
+  getDoc,
+  setDoc,
   updateDoc,
   addDoc,
   query,
   orderBy,
-} from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+} from "firebase/firestore";
+import { auth, db } from "../lib/firebase";
 
 // IMPORT KOMPONEN LAIN
-import AdminLogin from './AdminLogin';
-import ProductList from '../components/ProductList';
-import AdminHeroManager from '../components/admin/AdminHeroManager';
-import AdminGeneralSettings from '../components/admin/AdminGeneralSettings';
-import AddProductModal from '../components/admin/AddProductModal';
+import AdminLogin from "./AdminLogin";
+import ProductList from "../components/ProductList";
+import AdminHeroManager from "../components/admin/AdminHeroManager";
+import AdminGeneralSettings from "../components/admin/AdminGeneralSettings";
+import AddProductModal from "../components/admin/AddProductModal";
 
 import {
   Trash2,
@@ -37,7 +39,13 @@ import {
   Edit,
   Wallet,
   Zap,
-} from 'lucide-react';
+  Save,
+  Film,
+  Image as ImageIcon,
+} from "lucide-react";
+
+type HeroMediaType = "video" | "image";
+type VideoOrientation = "landscape" | "portrait";
 
 // --- GRAFIK BATANG PRO (SKALA DINAMIS & ANTI-MENTOK) ---
 const SalesChart = ({
@@ -63,8 +71,12 @@ const SalesChart = ({
             className="w-full flex flex-col justify-end items-center group relative h-full"
           >
             <div className="absolute -top-12 bg-slate-900 border border-slate-700 text-white text-[10px] md:text-xs px-3 py-2 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity z-20 whitespace-nowrap shadow-2xl pointer-events-none flex flex-col gap-1">
-              <span className="text-emerald-400 font-black">{paid} Lunas (VIP)</span>
-              <span className="text-red-400 font-bold">{unpaid} Belum Bayar</span>
+              <span className="text-emerald-400 font-black">
+                {paid} Lunas (VIP)
+              </span>
+              <span className="text-red-400 font-bold">
+                {unpaid} Belum Bayar
+              </span>
             </div>
 
             <div className="w-full flex flex-col justify-end h-full">
@@ -73,10 +85,10 @@ const SalesChart = ({
                   className="w-full bg-gradient-to-t from-red-600 to-red-400 relative flex items-center justify-center transition-all duration-500 shadow-[0_0_10px_rgba(220,38,38,0.5)] z-10"
                   style={{
                     height: `${unpaidHeight}%`,
-                    borderTopLeftRadius: '0.25rem',
-                    borderTopRightRadius: '0.25rem',
-                    borderBottomLeftRadius: paid === 0 ? '0.25rem' : '0',
-                    borderBottomRightRadius: paid === 0 ? '0.25rem' : '0',
+                    borderTopLeftRadius: "0.25rem",
+                    borderTopRightRadius: "0.25rem",
+                    borderBottomLeftRadius: paid === 0 ? "0.25rem" : "0",
+                    borderBottomRightRadius: paid === 0 ? "0.25rem" : "0",
                   }}
                 >
                   <span className="text-[10px] md:text-xs font-black text-white drop-shadow-md">
@@ -90,10 +102,10 @@ const SalesChart = ({
                   className="w-full bg-gradient-to-t from-emerald-600 to-emerald-400 relative flex items-center justify-center transition-all duration-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]"
                   style={{
                     height: `${paidHeight}%`,
-                    borderTopLeftRadius: unpaid === 0 ? '0.25rem' : '0',
-                    borderTopRightRadius: unpaid === 0 ? '0.25rem' : '0',
-                    borderBottomLeftRadius: '0.25rem',
-                    borderBottomRightRadius: '0.25rem',
+                    borderTopLeftRadius: unpaid === 0 ? "0.25rem" : "0",
+                    borderTopRightRadius: unpaid === 0 ? "0.25rem" : "0",
+                    borderBottomLeftRadius: "0.25rem",
+                    borderBottomRightRadius: "0.25rem",
                   }}
                 >
                   <span className="text-[10px] md:text-xs font-black text-white drop-shadow-md">
@@ -102,7 +114,9 @@ const SalesChart = ({
                 </div>
               )}
 
-              {total === 0 && <div className="w-full h-1 bg-slate-800 rounded-full"></div>}
+              {total === 0 && (
+                <div className="w-full h-1 bg-slate-800 rounded-full"></div>
+              )}
             </div>
           </div>
         );
@@ -111,13 +125,224 @@ const SalesChart = ({
   );
 };
 
+// --- PANEL PENGATURAN MEDIA UTAMA HERO (VIDEO / GAMBAR SAJA) ---
+const HeroMediaSettingsCard = ({ onSaved }: { onSaved?: () => void }) => {
+  const [mediaType, setMediaType] = useState<HeroMediaType>("video");
+  const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [heroImageUrl, setHeroImageUrl] = useState("");
+  const [videoOrientation, setVideoOrientation] =
+    useState<VideoOrientation>("landscape");
+  const [loadingMedia, setLoadingMedia] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadHeroMedia = async () => {
+      setLoadingMedia(true);
+      try {
+        const snap = await getDoc(doc(db, "content", "hero_sections"));
+        if (snap.exists()) {
+          const data = snap.data() as any;
+          setMediaType(data.heroMediaType === "image" ? "image" : "video");
+          setYoutubeUrl(data.youtubeUrl || "");
+          setHeroImageUrl(data.heroImageUrl || data.heroPortraitUrl || "");
+          setVideoOrientation(
+            data.videoOrientation === "portrait" ? "portrait" : "landscape",
+          );
+        }
+      } catch (err) {
+        console.error("Gagal memuat media hero:", err);
+      } finally {
+        setLoadingMedia(false);
+      }
+    };
+    loadHeroMedia();
+  }, []);
+
+  const handleSaveMedia = async () => {
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const cleanImage = heroImageUrl.trim();
+      await setDoc(
+        doc(db, "content", "hero_sections"),
+        {
+          heroMediaType: mediaType,
+          youtubeUrl: youtubeUrl.trim(),
+          heroImageUrl: cleanImage,
+          heroPortraitUrl: cleanImage,
+          videoOrientation,
+        },
+        { merge: true },
+      );
+      setFeedback("✅ Pengaturan media utama hero tersimpan ke Firestore.");
+      onSaved?.();
+    } catch (err: any) {
+      setFeedback(
+        "❌ Gagal menyimpan media hero: " + (err?.message || "Unknown error"),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-cyan-500/25 bg-slate-900/80 p-5 md:p-6 space-y-5 shadow-lg">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-base md:text-lg font-bold text-white flex items-center gap-2">
+            🎬 Setting Media Utama Hero
+          </h3>
+          <p className="text-xs text-slate-400 mt-1">
+            Atur apakah Hero menampilkan{" "}
+            <strong className="text-cyan-400">Video</strong> atau{" "}
+            <strong className="text-emerald-400">Gambar Saja</strong> (portrait
+            branding tanpa video).
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-1 self-start">
+          <button
+            type="button"
+            onClick={() => setMediaType("video")}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+              mediaType === "video"
+                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <Film size={14} /> Video
+          </button>
+          <button
+            type="button"
+            onClick={() => setMediaType("image")}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+              mediaType === "image"
+                ? "bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 shadow"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <ImageIcon size={14} /> Gambar Saja
+          </button>
+        </div>
+      </div>
+
+      {loadingMedia ? (
+        <div className="text-xs text-slate-400 py-4 animate-pulse">
+          Memuat konfigurasi media hero...
+        </div>
+      ) : mediaType === "video" ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-300">
+              Link Video (Firebase MP4 / YouTube)
+            </label>
+            <input
+              type="text"
+              value={youtubeUrl}
+              onChange={(e) => setYoutubeUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... atau URL .mp4"
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2.5 text-sm text-white focus:border-cyan-500 outline-none"
+            />
+            <p className="text-[11px] text-slate-500">
+              Contoh: https://firebasestorage.googleapis.com/.../video.mp4
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-300">
+              Orientasi Tampilan Video
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  {
+                    id: "landscape",
+                    title: "Landscape (16:9)",
+                    sub: "Cocok untuk Desktop/PC",
+                  },
+                  {
+                    id: "portrait",
+                    title: "Portrait (9:16)",
+                    sub: "Cocok untuk HP/TikTok Style",
+                  },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setVideoOrientation(opt.id)}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    videoOrientation === opt.id
+                      ? "border-cyan-500 bg-cyan-500/15 text-white"
+                      : "border-slate-700 bg-slate-950/60 text-slate-400 hover:border-slate-600"
+                  }`}
+                >
+                  <div className="text-xs font-bold">{opt.title}</div>
+                  <div className="text-[10px] opacity-75 mt-0.5">{opt.sub}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-300">
+              URL Gambar Utama / Branding Portrait (Tanpa Video)
+            </label>
+            <input
+              type="text"
+              value={heroImageUrl}
+              onChange={(e) => setHeroImageUrl(e.target.value)}
+              placeholder="/images/hero-branding-30yo.png atau URL Firebase Storage"
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2.5 text-sm text-white focus:border-emerald-500 outline-none"
+            />
+          </div>
+
+          {heroImageUrl && (
+            <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 flex items-center gap-4">
+              <img
+                src={heroImageUrl}
+                alt="Preview Hero Image"
+                className="w-16 h-20 object-cover rounded-lg border border-slate-700 shrink-0"
+              />
+              <div className="min-w-0 text-xs">
+                <div className="font-bold text-emerald-400">
+                  Mode Gambar Saja Aktif
+                </div>
+                <div className="text-slate-400 truncate">{heroImageUrl}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+        <span className="text-xs font-semibold text-emerald-300">
+          {feedback || ""}
+        </span>
+        <button
+          type="button"
+          onClick={handleSaveMedia}
+          disabled={saving}
+          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs md:text-sm flex items-center gap-2 hover:brightness-105 disabled:opacity-60 transition"
+        >
+          <Save size={15} />
+          {saving ? "Menyimpan..." : "Simpan Perubahan Media"}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 const AdminDashboard = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
 
-  const MASTER_ADMIN_EMAIL = 'pamungkas.blue@gmail.com';
+  const MASTER_ADMIN_EMAIL = "pamungkas.blue@gmail.com";
 
-  const [activeTab, setActiveTab] = useState('curriculum');
+  const [activeTab, setActiveTab] = useState("curriculum");
   const [showAddModal, setShowAddModal] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [formBanner, setFormBanner] = useState<string | null>(null);
@@ -138,18 +363,18 @@ const AdminDashboard = () => {
 
   const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
   const [newModule, setNewModule] = useState({
-    title: '',
-    description: '',
-    longDesc: '',
-    duration: '',
-    url: '',
-    type: 'video',
+    title: "",
+    description: "",
+    longDesc: "",
+    duration: "",
+    url: "",
+    type: "video",
     order: 1,
     isFree: false,
   });
 
   useEffect(() => {
-    if (!loading && user && user.email !== MASTER_ADMIN_EMAIL) navigate('/');
+    if (!loading && user && user.email !== MASTER_ADMIN_EMAIL) navigate("/");
   }, [user, loading, navigate]);
 
   useEffect(() => {
@@ -166,29 +391,39 @@ const AdminDashboard = () => {
     let tempProducts: any[] = [];
 
     try {
-      const memSnap = await getDocs(collection(db, 'users'));
-      tempMembers = memSnap.docs.map((docItem) => ({ id: docItem.id, ...docItem.data() }));
+      const memSnap = await getDocs(collection(db, "users"));
+      tempMembers = memSnap.docs.map((docItem) => ({
+        id: docItem.id,
+        ...docItem.data(),
+      }));
       setMembers(tempMembers);
     } catch (e) {
-      console.error('Gagal load users:', e);
+      console.error("Gagal load users:", e);
     }
 
     try {
-      const modSnap = await getDocs(query(collection(db, 'curriculum'), orderBy('order', 'asc')));
-      tempModules = modSnap.docs.map((docItem) => ({ id: docItem.id, ...docItem.data() }));
+      const modSnap = await getDocs(
+        query(collection(db, "curriculum"), orderBy("order", "asc")),
+      );
+      tempModules = modSnap.docs.map((docItem) => ({
+        id: docItem.id,
+        ...docItem.data(),
+      }));
       setModules(tempModules);
     } catch (e) {
-      console.error('Gagal load curriculum:', e);
+      console.error("Gagal load curriculum:", e);
     }
 
     try {
-      const prodSnap = await getDocs(collection(db, 'products'));
+      const prodSnap = await getDocs(collection(db, "products"));
       tempProducts = prodSnap.docs.map((docItem) => docItem.data());
     } catch (e) {
-      console.error('Gagal load products:', e);
+      console.error("Gagal load products:", e);
     }
 
-    const realBuyers = tempMembers.filter((m: any) => m.status_bayar === 'lunas');
+    const realBuyers = tempMembers.filter(
+      (m: any) => m.status_bayar === "lunas",
+    );
     const hargaPaketVIP = 890000;
     const realRevenue = realBuyers.length * hargaPaketVIP;
 
@@ -221,7 +456,7 @@ const AdminDashboard = () => {
       const targetIndex = last7Days.findIndex((time) => time === regTime);
 
       if (targetIndex !== -1) {
-        if (m.status_bayar === 'lunas') {
+        if (m.status_bayar === "lunas") {
           paidCounts[targetIndex]++;
         } else {
           unpaidCounts[targetIndex]++;
@@ -234,7 +469,7 @@ const AdminDashboard = () => {
       totalMembers: tempMembers.length,
       totalBuyers: realBuyers.length,
       totalModules: tempModules.length,
-      realRevenue: realRevenue,
+      realRevenue,
       chartDataPaid: paidCounts,
       chartDataUnpaid: unpaidCounts,
     });
@@ -243,15 +478,15 @@ const AdminDashboard = () => {
   };
 
   const handleDeleteMember = async (id: string) => {
-    if (window.confirm('Hapus member ini secara permanen?')) {
-      await deleteDoc(doc(db, 'users', id));
+    if (window.confirm("Hapus member ini secara permanen?")) {
+      await deleteDoc(doc(db, "users", id));
       fetchAllRealData();
     }
   };
 
   const togglePaymentStatus = async (id: string, currentStatus: string) => {
-    const newStatus = currentStatus === 'lunas' ? 'belum' : 'lunas';
-    await updateDoc(doc(db, 'users', id), { status_bayar: newStatus });
+    const newStatus = currentStatus === "lunas" ? "belum" : "lunas";
+    await updateDoc(doc(db, "users", id), { status_bayar: newStatus });
     fetchAllRealData();
   };
 
@@ -259,65 +494,67 @@ const AdminDashboard = () => {
     e.preventDefault();
     try {
       const payload = {
-        title: newModule.title || '',
-        description: newModule.description || '',
-        longDesc: newModule.longDesc || '',
-        duration: newModule.duration || '',
-        url: newModule.url || '',
-        type: newModule.type || 'video',
+        title: newModule.title || "",
+        description: newModule.description || "",
+        longDesc: newModule.longDesc || "",
+        duration: newModule.duration || "",
+        url: newModule.url || "",
+        type: newModule.type || "video",
         order: Number(newModule.order) || 1,
         isFree: newModule.isFree || false,
       };
 
       if (editingModuleId) {
-        const docRef = doc(db, 'curriculum', editingModuleId);
+        const docRef = doc(db, "curriculum", editingModuleId);
         await updateDoc(docRef, payload);
-        setFormBanner('✅ Materi kurikulum berhasil diperbarui.');
+        setFormBanner("✅ Materi kurikulum berhasil diperbarui.");
       } else {
-        await addDoc(collection(db, 'curriculum'), payload);
-        setFormBanner('✅ Modul baru berhasil ditambahkan ke kurikulum.');
+        await addDoc(collection(db, "curriculum"), payload);
+        setFormBanner("✅ Modul baru berhasil ditambahkan ke kurikulum.");
       }
 
       handleCancelEdit();
       fetchAllRealData();
     } catch (err: any) {
-      setFormBanner('❌ Gagal menyimpan: ' + err.message);
+      setFormBanner("❌ Gagal menyimpan: " + err.message);
     }
   };
 
   const handleEditClick = (m: any) => {
     setEditingModuleId(m.id);
     setNewModule({
-      title: m.title || '',
-      description: m.description || m.desc || '',
-      longDesc: m.longDesc || '',
-      duration: m.duration || '',
-      url: m.url || '',
-      type: m.type || 'video',
+      title: m.title || "",
+      description: m.description || m.desc || "",
+      longDesc: m.longDesc || "",
+      duration: m.duration || "",
+      url: m.url || "",
+      type: m.type || "video",
       order: m.order || 1,
       isFree: m.isFree || false,
     });
-    setFormBanner(`Mode edit aktif untuk "${m.title}". Ubah data lalu klik Update Materi.`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormBanner(
+      `Mode edit aktif untuk "${m.title}". Ubah data lalu klik Update Materi.`,
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleCancelEdit = () => {
     setEditingModuleId(null);
     setNewModule({
-      title: '',
-      description: '',
-      longDesc: '',
-      duration: '',
-      url: '',
-      type: 'video',
+      title: "",
+      description: "",
+      longDesc: "",
+      duration: "",
+      url: "",
+      type: "video",
       order: modules.length + 1,
       isFree: false,
     });
   };
 
   const handleDeleteModule = async (id: string) => {
-    if (window.confirm('Hapus materi ini secara permanen dari Kurikulum?')) {
-      await deleteDoc(doc(db, 'curriculum', id));
+    if (window.confirm("Hapus materi ini secara permanen dari Kurikulum?")) {
+      await deleteDoc(doc(db, "curriculum", id));
       fetchAllRealData();
     }
   };
@@ -328,7 +565,7 @@ const AdminDashboard = () => {
   };
 
   const getDayLabels = () => {
-    const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const days = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
     const labels = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
@@ -373,7 +610,7 @@ const AdminDashboard = () => {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={() => window.open('/', '_blank', 'noopener,noreferrer')}
+              onClick={() => window.open("/", "_blank", "noopener,noreferrer")}
               className="group flex items-center gap-2 px-4 py-2 bg-slate-800/50 hover:bg-cyan-900/20 text-slate-300 hover:text-cyan-400 rounded-full text-xs font-bold transition-all border border-slate-700"
             >
               <Globe
@@ -387,7 +624,10 @@ const AdminDashboard = () => {
               onClick={() => signOut(auth)}
               className="px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-full text-xs font-bold transition-all border border-red-500/20 flex items-center gap-2 group"
             >
-              <LogOut size={14} className="group-hover:-translate-x-0.5 transition-transform" />
+              <LogOut
+                size={14}
+                className="group-hover:-translate-x-0.5 transition-transform"
+              />
               <span className="hidden sm:inline">Log Out</span>
             </button>
           </div>
@@ -401,7 +641,9 @@ const AdminDashboard = () => {
               Total Modul / Item
             </p>
             <div className="flex items-end gap-2">
-              <h3 className="text-3xl font-black text-white">{stats.totalProducts}</h3>
+              <h3 className="text-3xl font-black text-white">
+                {stats.totalProducts}
+              </h3>
               <span className="text-xs text-emerald-400 mb-1">Items</span>
             </div>
           </div>
@@ -411,8 +653,12 @@ const AdminDashboard = () => {
               Total Member / Lunas
             </p>
             <div className="flex items-end gap-2">
-              <h3 className="text-3xl font-black text-cyan-400">{stats.totalMembers}</h3>
-              <span className="text-xs text-cyan-400/70 mb-1">({stats.totalBuyers} VIP)</span>
+              <h3 className="text-3xl font-black text-cyan-400">
+                {stats.totalMembers}
+              </h3>
+              <span className="text-xs text-cyan-400/70 mb-1">
+                ({stats.totalBuyers} VIP)
+              </span>
             </div>
           </div>
 
@@ -421,7 +667,9 @@ const AdminDashboard = () => {
               Total Materi Kurikulum
             </p>
             <div className="flex items-end gap-2">
-              <h3 className="text-3xl font-black text-purple-400">{stats.totalModules}</h3>
+              <h3 className="text-3xl font-black text-purple-400">
+                {stats.totalModules}
+              </h3>
               <span className="text-xs text-purple-400/70 mb-1">Tersimpan</span>
             </div>
           </div>
@@ -431,7 +679,8 @@ const AdminDashboard = () => {
               Pendapatan Real (Member VIP)
             </p>
             <h3 className="text-xl md:text-2xl font-black text-emerald-400 truncate flex items-center gap-2">
-              <Wallet size={18} /> Rp {stats.realRevenue.toLocaleString('id-ID')}
+              <Wallet size={18} /> Rp{" "}
+              {stats.realRevenue.toLocaleString("id-ID")}
             </h3>
           </div>
         </div>
@@ -441,18 +690,22 @@ const AdminDashboard = () => {
             <div className="flex justify-between items-start mb-2">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Activity size={18} className="text-cyan-400" /> Tren Pendaftar (7 Hari Terakhir)
+                  <Activity size={18} className="text-cyan-400" /> Tren
+                  Pendaftar (7 Hari Terakhir)
                 </h2>
                 <p className="text-xs text-gray-400 font-medium mt-1">
-                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1"></span>{' '}
+                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1"></span>{" "}
                   Lunas (Hijau)  
-                  <span className="inline-block w-2 h-2 rounded-full bg-red-500 mr-1"></span> Belum
-                  Bayar (Merah)
+                  <span className="inline-block w-2 h-2 rounded-full bg-red-500 mr-1"></span>{" "}
+                  Belum Bayar (Merah)
                 </p>
               </div>
             </div>
 
-            <SalesChart paidData={stats.chartDataPaid} unpaidData={stats.chartDataUnpaid} />
+            <SalesChart
+              paidData={stats.chartDataPaid}
+              unpaidData={stats.chartDataUnpaid}
+            />
 
             <div className="flex justify-between text-[10px] text-gray-500 px-2 mt-4 font-mono uppercase tracking-widest">
               {getDayLabels().map((day, idx) => (
@@ -470,7 +723,10 @@ const AdminDashboard = () => {
                 onClick={fetchAllRealData}
                 className="text-slate-500 hover:text-white transition"
               >
-                <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} />
+                <RefreshCw
+                  size={16}
+                  className={isFetching ? "animate-spin" : ""}
+                />
               </button>
             </div>
             <div className="space-y-3">
@@ -480,7 +736,9 @@ const AdminDashboard = () => {
                     <Database size={16} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-gray-300">Firebase DB</p>
+                    <p className="text-xs font-bold text-gray-300">
+                      Firebase DB
+                    </p>
                     <p className="text-[10px] text-emerald-400">Connected</p>
                   </div>
                 </div>
@@ -493,11 +751,17 @@ const AdminDashboard = () => {
                     <ShieldCheck size={16} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-gray-300">Auth System</p>
-                    <p className="text-[10px] text-emerald-400 uppercase font-black">Secure</p>
+                    <p className="text-xs font-bold text-gray-300">
+                      Auth System
+                    </p>
+                    <p className="text-[10px] text-emerald-400 uppercase font-black">
+                      Secure
+                    </p>
                   </div>
                 </div>
-                <span className="text-[10px] text-gray-500 font-mono">v.1.2.0</span>
+                <span className="text-[10px] text-gray-500 font-mono">
+                  v.1.2.0
+                </span>
               </div>
 
               <div className="flex items-center justify-between p-3 bg-slate-800/50 rounded-xl border border-slate-700/30">
@@ -506,7 +770,9 @@ const AdminDashboard = () => {
                     <Zap size={16} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-gray-300">Server Latency</p>
+                    <p className="text-xs font-bold text-gray-300">
+                      Server Latency
+                    </p>
                     <p className="text-[10px] text-slate-500">12ms (Optimal)</p>
                   </div>
                 </div>
@@ -518,51 +784,51 @@ const AdminDashboard = () => {
         <div className="flex justify-center sticky top-20 z-30">
           <div className="bg-[#1e293b]/90 backdrop-blur-md p-1.5 rounded-2xl border border-slate-600/50 inline-flex shadow-2xl flex-wrap justify-center gap-1">
             <button
-              onClick={() => setActiveTab('products')}
+              onClick={() => setActiveTab("products")}
               className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                activeTab === 'products'
-                  ? 'bg-cyan-600 text-white shadow-lg'
-                  : 'text-gray-400 hover:text-white hover:bg-slate-700'
+                activeTab === "products"
+                  ? "bg-cyan-600 text-white shadow-lg"
+                  : "text-gray-400 hover:text-white hover:bg-slate-700"
               }`}
             >
               📦 Modul
             </button>
             <button
-              onClick={() => setActiveTab('curriculum')}
+              onClick={() => setActiveTab("curriculum")}
               className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                activeTab === 'curriculum'
-                  ? 'bg-purple-600 text-white shadow-lg'
-                  : 'text-gray-400 hover:text-white hover:bg-slate-700'
+                activeTab === "curriculum"
+                  ? "bg-purple-600 text-white shadow-lg"
+                  : "text-gray-400 hover:text-white hover:bg-slate-700"
               }`}
             >
               📚 Kurikulum
             </button>
             <button
-              onClick={() => setActiveTab('members')}
+              onClick={() => setActiveTab("members")}
               className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                activeTab === 'members'
-                  ? 'bg-emerald-600 text-white shadow-lg'
-                  : 'text-gray-400 hover:text-white hover:bg-slate-700'
+                activeTab === "members"
+                  ? "bg-emerald-600 text-white shadow-lg"
+                  : "text-gray-400 hover:text-white hover:bg-slate-700"
               }`}
             >
               👥 Member
             </button>
             <button
-              onClick={() => setActiveTab('hero')}
+              onClick={() => setActiveTab("hero")}
               className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                activeTab === 'hero'
-                  ? 'bg-slate-700 text-white shadow-lg'
-                  : 'text-gray-400 hover:text-white hover:bg-slate-700'
+                activeTab === "hero"
+                  ? "bg-slate-700 text-white shadow-lg"
+                  : "text-gray-400 hover:text-white hover:bg-slate-700"
               }`}
             >
               🖼️ Banner
             </button>
             <button
-              onClick={() => setActiveTab('settings')}
+              onClick={() => setActiveTab("settings")}
               className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                activeTab === 'settings'
-                  ? 'bg-slate-700 text-white shadow-lg'
-                  : 'text-gray-400 hover:text-white hover:bg-slate-700'
+                activeTab === "settings"
+                  ? "bg-slate-700 text-white shadow-lg"
+                  : "text-gray-400 hover:text-white hover:bg-slate-700"
               }`}
             >
               ⚙️ Seting
@@ -571,7 +837,7 @@ const AdminDashboard = () => {
         </div>
 
         <div className="bg-[#1e293b]/40 border border-slate-700/50 rounded-3xl p-4 md:p-6 min-h-[600px] animate-fade-in shadow-inner">
-          {activeTab === 'products' && (
+          {activeTab === "products" && (
             <div className="space-y-6">
               <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-gradient-to-r from-slate-800 to-slate-900 p-6 rounded-2xl border border-slate-700 shadow-lg">
                 <div className="text-center md:text-left">
@@ -579,7 +845,8 @@ const AdminDashboard = () => {
                     📂 Katalog Modul Blueprint
                   </h2>
                   <p className="text-xs text-gray-400 mt-1">
-                    Kelola modul Smart-Assist AI, Fullstack Web, dan AI Automation.
+                    Kelola modul Smart-Assist AI, Fullstack Web, dan AI
+                    Automation.
                   </p>
                 </div>
                 <button
@@ -593,7 +860,7 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {activeTab === 'curriculum' && (
+          {activeTab === "curriculum" && (
             <div className="space-y-8 animate-fade-in">
               {formBanner && (
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-cyan-500/40 text-xs font-bold text-cyan-300 flex items-center justify-between gap-4">
@@ -611,8 +878,8 @@ const AdminDashboard = () => {
               <div
                 className={`p-6 rounded-2xl border transition-all duration-300 ${
                   editingModuleId
-                    ? 'bg-purple-900/20 border-purple-500/50 shadow-[0_0_20px_rgba(168,85,247,0.15)]'
-                    : 'bg-slate-800/30 border-slate-700/50'
+                    ? "bg-purple-900/20 border-purple-500/50 shadow-[0_0_20px_rgba(168,85,247,0.15)]"
+                    : "bg-slate-800/30 border-slate-700/50"
                 }`}
               >
                 <h3 className="text-lg font-bold flex items-center gap-2 text-purple-400 mb-6">
@@ -627,30 +894,43 @@ const AdminDashboard = () => {
                   )}
                 </h3>
 
-                <form onSubmit={handleSubmitModule} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <form
+                  onSubmit={handleSubmitModule}
+                  className="grid grid-cols-1 md:grid-cols-3 gap-4"
+                >
                   <input
                     required
                     placeholder="Judul Materi (mis. Validasi Interaktif Smart-Assist AI)"
                     className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-cyan-500 outline-none md:col-span-2"
                     value={newModule.title}
-                    onChange={(e) => setNewModule({ ...newModule, title: e.target.value })}
+                    onChange={(e) =>
+                      setNewModule({ ...newModule, title: e.target.value })
+                    }
                   />
                   <input
                     placeholder="Durasi (e.g. 15 Menit / PDF / Repo)"
                     className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-cyan-500 outline-none"
                     value={newModule.duration}
-                    onChange={(e) => setNewModule({ ...newModule, duration: e.target.value })}
+                    onChange={(e) =>
+                      setNewModule({ ...newModule, duration: e.target.value })
+                    }
                   />
 
                   <select
                     className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-300 outline-none focus:border-cyan-500"
                     value={newModule.type}
-                    onChange={(e) => setNewModule({ ...newModule, type: e.target.value })}
+                    onChange={(e) =>
+                      setNewModule({ ...newModule, type: e.target.value })
+                    }
                   >
                     <option value="video">🎥 Video (YouTube / G-Drive)</option>
                     <option value="ebook">📖 Panduan / PDF (Link)</option>
-                    <option value="source_code">📦 Template / Kode (Link)</option>
-                    <option value="strategy">🎯 Alur Validasi & Struktur</option>
+                    <option value="source_code">
+                      📦 Template / Kode (Link)
+                    </option>
+                    <option value="strategy">
+                      🎯 Alur Validasi & Struktur
+                    </option>
                     <option value="ai">⚡ Smart-Assist & AI Automation</option>
                     <option value="link">🌐 Web Link (External)</option>
                   </select>
@@ -660,18 +940,25 @@ const AdminDashboard = () => {
                     placeholder="Paste URL Link Akses Di Sini (Link G-Drive / YouTube / Dokumentasi)"
                     className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm md:col-span-2 focus:border-cyan-500 outline-none"
                     value={newModule.url}
-                    onChange={(e) => setNewModule({ ...newModule, url: e.target.value })}
+                    onChange={(e) =>
+                      setNewModule({ ...newModule, url: e.target.value })
+                    }
                   />
 
                   <div className="md:col-span-3 flex items-center justify-between gap-4 bg-slate-900 p-3 rounded-xl border border-slate-700">
                     <div className="flex items-center gap-2">
-                      <label className="text-sm font-bold text-slate-300">Urutan Tampil:</label>
+                      <label className="text-sm font-bold text-slate-300">
+                        Urutan Tampil:
+                      </label>
                       <input
                         type="number"
                         className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1 text-sm focus:border-cyan-500 outline-none w-20 text-center"
                         value={newModule.order}
                         onChange={(e) =>
-                          setNewModule({ ...newModule, order: parseInt(e.target.value, 10) || 1 })
+                          setNewModule({
+                            ...newModule,
+                            order: parseInt(e.target.value, 10) || 1,
+                          })
                         }
                       />
                     </div>
@@ -679,7 +966,12 @@ const AdminDashboard = () => {
                       <input
                         type="checkbox"
                         checked={newModule.isFree}
-                        onChange={(e) => setNewModule({ ...newModule, isFree: e.target.checked })}
+                        onChange={(e) =>
+                          setNewModule({
+                            ...newModule,
+                            isFree: e.target.checked,
+                          })
+                        }
                         className="w-5 h-5 accent-cyan-500"
                       />
                       <span className="text-sm font-bold text-emerald-400">
@@ -692,13 +984,20 @@ const AdminDashboard = () => {
                     placeholder="Ringkasan Singkat Materi (Muncul di daftar kurikulum)"
                     className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm md:col-span-3 h-16 outline-none focus:border-cyan-500"
                     value={newModule.description}
-                    onChange={(e) => setNewModule({ ...newModule, description: e.target.value })}
+                    onChange={(e) =>
+                      setNewModule({
+                        ...newModule,
+                        description: e.target.value,
+                      })
+                    }
                   />
                   <textarea
                     placeholder="Detail Isi & Tujuan Belajar (Muncul saat diklik 'Intip Isi')"
                     className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm md:col-span-3 h-24 outline-none focus:border-purple-500"
                     value={newModule.longDesc}
-                    onChange={(e) => setNewModule({ ...newModule, longDesc: e.target.value })}
+                    onChange={(e) =>
+                      setNewModule({ ...newModule, longDesc: e.target.value })
+                    }
                   />
 
                   <div className="md:col-span-3 flex gap-3 mt-2">
@@ -751,9 +1050,11 @@ const AdminDashboard = () => {
                             #{m.order}
                           </td>
                           <td className="py-5 px-6">
-                            <div className="font-bold text-white text-base mb-0.5">{m.title}</div>
+                            <div className="font-bold text-white text-base mb-0.5">
+                              {m.title}
+                            </div>
                             <div className="text-[10px] text-slate-500 font-medium italic">
-                              {m.duration || '00:00'}
+                              {m.duration || "00:00"}
                             </div>
                             <div className="text-[10px] text-slate-400 mt-1 line-clamp-1">
                               {m.description}
@@ -810,7 +1111,9 @@ const AdminDashboard = () => {
                           colSpan={4}
                           className="py-20 text-center text-slate-600 font-bold italic tracking-widest"
                         >
-                          {isFetching ? 'Menyinkronkan Database...' : 'Belum Ada Data Kurikulum'}
+                          {isFetching
+                            ? "Menyinkronkan Database..."
+                            : "Belum Ada Data Kurikulum"}
                         </td>
                       </tr>
                     )}
@@ -820,12 +1123,13 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {activeTab === 'members' && (
+          {activeTab === "members" && (
             <div className="space-y-6 animate-fade-in">
               <div className="flex justify-between items-center bg-slate-800/40 p-6 rounded-2xl border border-slate-700 shadow-inner">
                 <div>
                   <h2 className="text-xl font-bold flex items-center gap-2">
-                    <Users className="text-emerald-400" size={20} /> Daftar Member Terdaftar
+                    <Users className="text-emerald-400" size={20} /> Daftar
+                    Member Terdaftar
                   </h2>
                   <p className="text-xs text-gray-400 mt-1">
                     Kelola akses belajar dan status pembayaran member.
@@ -835,7 +1139,11 @@ const AdminDashboard = () => {
                   onClick={fetchAllRealData}
                   className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold border border-slate-700 flex items-center gap-2"
                 >
-                  <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} /> Refresh
+                  <RefreshCw
+                    size={14}
+                    className={isFetching ? "animate-spin" : ""}
+                  />{" "}
+                  Refresh
                 </button>
               </div>
 
@@ -852,26 +1160,32 @@ const AdminDashboard = () => {
                   <tbody className="text-sm">
                     {members.length > 0 ? (
                       members.map((m) => {
-                        const isPaid = m.status_bayar === 'lunas';
+                        const isPaid = m.status_bayar === "lunas";
                         return (
                           <tr
                             key={m.id}
                             className="border-b border-slate-800/50 hover:bg-slate-800/20 transition"
                           >
                             <td className="py-4 px-6">
-                              <div className="font-bold text-white">{m.nama || 'Member'}</div>
-                              <div className="text-xs text-slate-400">{m.email}</div>
+                              <div className="font-bold text-white">
+                                {m.nama || "Member"}
+                              </div>
+                              <div className="text-xs text-slate-400">
+                                {m.email}
+                              </div>
                             </td>
                             <td className="py-4 px-6 text-xs text-slate-300 font-mono">
-                              {m.wa || '-'}
+                              {m.wa || "-"}
                             </td>
                             <td className="py-4 px-6 text-center">
                               <button
-                                onClick={() => togglePaymentStatus(m.id, m.status_bayar)}
+                                onClick={() =>
+                                  togglePaymentStatus(m.id, m.status_bayar)
+                                }
                                 className={`px-3 py-1 rounded-full text-[10px] font-black uppercase inline-flex items-center gap-1 ${
                                   isPaid
-                                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                    : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                                 }`}
                               >
                                 {isPaid ? (
@@ -899,7 +1213,10 @@ const AdminDashboard = () => {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={4} className="py-16 text-center text-slate-500 font-bold">
+                        <td
+                          colSpan={4}
+                          className="py-16 text-center text-slate-500 font-bold"
+                        >
                           Belum ada member terdaftar.
                         </td>
                       </tr>
@@ -910,9 +1227,16 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {activeTab === 'hero' && <AdminHeroManager />}
+          {activeTab === "hero" && (
+            <div className="space-y-6 animate-fade-in">
+              <HeroMediaSettingsCard
+                onSaved={() => setRefreshKey((prev) => prev + 1)}
+              />
+              <AdminHeroManager key={`hero-manager-${refreshKey}`} />
+            </div>
+          )}
 
-          {activeTab === 'settings' && <AdminGeneralSettings />}
+          {activeTab === "settings" && <AdminGeneralSettings />}
         </div>
       </div>
 

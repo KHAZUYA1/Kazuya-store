@@ -1,46 +1,74 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from "react";
 
 interface TiltCardProps {
   children: React.ReactNode;
   className?: string;
+  maxTilt?: number;
+  glare?: boolean;
 }
 
-const TiltCard = ({ children, className = "" }: TiltCardProps) => {
+const TiltCard = ({
+  children,
+  className = "",
+  maxTilt = 9,
+  glare = true,
+}: TiltCardProps) => {
   const ref = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<number>(0);
+
   const [rotate, setRotate] = useState({ x: 0, y: 0 });
+  const [glarePos, setGlarePos] = useState({ x: 50, y: 50 });
   const [isHovering, setIsHovering] = useState(false);
   const [disabled, setDisabled] = useState(false);
 
-  // --- SENSOR DETEKSI LAYAR ---
   useEffect(() => {
-    // Fungsi pengecekan
-    const checkMobile = () => {
-        // Jika layar < 768px (HP/Tablet Portrait), matikan efeknya
-        if (window.innerWidth < 768) {
-            setDisabled(true);
-        } else {
-            setDisabled(false);
-        }
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const checkCapabilities = () => {
+      setDisabled(window.innerWidth < 768 || mediaQuery.matches);
     };
 
-    checkMobile(); // Cek saat pertama load
-    window.addEventListener('resize', checkMobile); // Cek saat layar diputar/ubah ukuran
-    return () => window.removeEventListener('resize', checkMobile);
+    checkCapabilities();
+    window.addEventListener("resize", checkCapabilities, { passive: true });
+    mediaQuery.addEventListener("change", checkCapabilities);
+
+    return () => {
+      window.removeEventListener("resize", checkCapabilities);
+      mediaQuery.removeEventListener("change", checkCapabilities);
+      if (frameRef.current) window.cancelAnimationFrame(frameRef.current);
+    };
   }, []);
 
-  // --- JIKA DI HP (DISABLED) ---
-  // Langsung kembalikan div polos tanpa Event Listener & Rumus 3D
   if (disabled) {
-      return <div className={className}>{children}</div>;
+    return <div className={className}>{children}</div>;
   }
 
-  // --- JIKA DI DESKTOP ---
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!ref.current) return;
     const { left, top, width, height } = ref.current.getBoundingClientRect();
-    const x = (e.clientX - left - width / 2) / 25; 
-    const y = (e.clientY - top - height / 2) / 25; 
-    setRotate({ x: -y, y: x });
+    if (width <= 0 || height <= 0) return;
+
+    const normX = (e.clientX - left) / width;
+    const normY = (e.clientY - top) / height;
+
+    if (frameRef.current) window.cancelAnimationFrame(frameRef.current);
+    frameRef.current = window.requestAnimationFrame(() => {
+      setRotate({
+        x: (0.5 - normY) * maxTilt * 2,
+        y: (normX - 0.5) * maxTilt * 2,
+      });
+      setGlarePos({
+        x: Math.round(normX * 100),
+        y: Math.round(normY * 100),
+      });
+    });
+  };
+
+  const handleMouseLeave = () => {
+    if (frameRef.current) window.cancelAnimationFrame(frameRef.current);
+    setIsHovering(false);
+    setRotate({ x: 0, y: 0 });
+    setGlarePos({ x: 50, y: 50 });
   };
 
   return (
@@ -48,23 +76,40 @@ const TiltCard = ({ children, className = "" }: TiltCardProps) => {
       ref={ref}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => { setIsHovering(false); setRotate({ x: 0, y: 0 }); }}
-      className={`transition-transform duration-200 ease-out relative ${className}`}
+      onMouseLeave={handleMouseLeave}
+      className={`tc-font-clean relative rounded-2xl transition-transform duration-200 ease-out will-change-transform ${className}`}
       style={{
-        transform: isHovering 
-          ? `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale(1.02)` 
-          : 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1)',
-        transformStyle: 'preserve-3d',
+        perspective: "1100px",
+        transform: isHovering
+          ? `perspective(1100px) rotateX(${rotate.x.toFixed(2)}deg) rotateY(${rotate.y.toFixed(2)}deg) scale3d(1.02, 1.02, 1.02)`
+          : "perspective(1100px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)",
+        transformStyle: "preserve-3d",
       }}
     >
-      {/* Glare effect (Kilatan Cahaya) */}
-      {isHovering && (
-        <div 
-          className="absolute inset-0 z-10 pointer-events-none rounded-xl bg-gradient-to-tr from-white/20 to-transparent opacity-40 mix-blend-overlay"
-          style={{ transform: `translateX(${rotate.y * 1.5}px) translateY(${rotate.x * 1.5}px)` }}
+      <style>{`
+        .tc-font-clean {
+          font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        }
+      `}</style>
+
+      {glare && isHovering && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20 rounded-2xl opacity-75 transition-opacity duration-200 mix-blend-screen"
+          style={{
+            background: `radial-gradient(circle at ${glarePos.x}% ${glarePos.y}%, rgba(34, 211, 238, 0.24), rgba(16, 185, 129, 0.1) 38%, transparent 72%)`,
+          }}
         />
       )}
-      <div style={{ transform: 'translateZ(20px)' }} className="relative z-0">
+
+      <div
+        className="relative z-10 h-full"
+        style={{
+          transform: isHovering ? "translateZ(18px)" : "translateZ(0px)",
+          backfaceVisibility: "hidden",
+          transition: "transform 200ms ease-out",
+        }}
+      >
         {children}
       </div>
     </div>
