@@ -6,8 +6,7 @@ import { doc, getDoc } from "firebase/firestore";
 
 const GerbangDigitalComplete = lazy(() => import("./GerbangDigitalComplete"));
 
-const PRIMARY_HERO_PORTRAIT = "/images/kaka.webp";
-const LEGACY_HERO_PORTRAIT = "/images/kaka.png";
+const PRIMARY_HERO_PORTRAIT = "/images/kaka.png";
 const FALLBACK_HERO_PORTRAIT = "/images/hero-branding-30yo.png";
 
 interface HeroData {
@@ -237,6 +236,7 @@ const Hero = () => {
   const [isPageHidden, setIsPageHidden] = useState<boolean>(false);
   const [liteMode, setLiteMode] = useState<boolean>(() => detectLiteMode());
   const [portraitSrc, setPortraitSrc] = useState<string>(PRIMARY_HERO_PORTRAIT);
+  const [portraitLoaded, setPortraitLoaded] = useState<boolean>(false);
   const [portraitFailed, setPortraitFailed] = useState<boolean>(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
   const [showPricing, setShowPricing] = useState<boolean>(false);
@@ -355,7 +355,6 @@ const Hero = () => {
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
 
-  // Lazy-mount GerbangDigitalComplete saat mendekati viewport
   useEffect(() => {
     const el = pricingRef.current;
     if (!el || showPricing) return;
@@ -372,7 +371,6 @@ const Hero = () => {
     return () => obs.disconnect();
   }, [showPricing]);
 
-  // Fetch Firestore non-blocking (tidak menahan first paint)
   useEffect(() => {
     let active = true;
     getDoc(doc(db, "content", "hero_sections"))
@@ -381,8 +379,9 @@ const Hero = () => {
         const data = docSnap.data() as HeroData;
         setHeroData(data);
         const remoteUrl = (data.heroImageUrl || data.heroPortraitUrl || "").trim();
-        if (remoteUrl) {
+        if (remoteUrl && remoteUrl !== portraitSrc) {
           portraitFallbackRef.current = 0;
+          setPortraitLoaded(false);
           setPortraitSrc(remoteUrl);
           setPortraitFailed(false);
         }
@@ -391,15 +390,17 @@ const Hero = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [portraitSrc]);
 
   const handlePortraitError = () => {
     const stage = portraitFallbackRef.current;
-    if (stage === 0) {
+    if (stage === 0 && portraitSrc !== PRIMARY_HERO_PORTRAIT) {
       portraitFallbackRef.current = 1;
-      setPortraitSrc(LEGACY_HERO_PORTRAIT);
-    } else if (stage === 1) {
+      setPortraitLoaded(false);
+      setPortraitSrc(PRIMARY_HERO_PORTRAIT);
+    } else if (stage < 2 && portraitSrc !== FALLBACK_HERO_PORTRAIT) {
       portraitFallbackRef.current = 2;
+      setPortraitLoaded(false);
       setPortraitSrc(FALLBACK_HERO_PORTRAIT);
     } else {
       portraitFallbackRef.current = 3;
@@ -407,7 +408,6 @@ const Hero = () => {
     }
   };
 
-  // Orbit 3D hanya aktif di perangkat non-lite & saat tab terlihat
   useEffect(() => {
     if (liteMode || isOrbitPaused || isPageHidden || isLightboxOpen || isVideoModalOpen) {
       return;
@@ -444,7 +444,6 @@ const Hero = () => {
     return () => cancelAnimationFrame(frameId);
   }, [liteMode, isOrbitPaused, isPageHidden, isLightboxOpen, isVideoModalOpen]);
 
-  // Typewriter pause saat liteMode / tab tersembunyi
   useEffect(() => {
     if (liteMode || isPageHidden) return;
     const fullText = words[loopNum % words.length] || "Smart-Assist AI";
@@ -466,7 +465,6 @@ const Hero = () => {
     return () => window.clearTimeout(timer);
   }, [liteMode, isPageHidden, text, isDeleting, loopNum, words]);
 
-  // Carousel auto-scroll pause saat liteMode / tab tersembunyi
   useEffect(() => {
     if (liteMode || isPaused || isPageHidden || isLightboxOpen || isVideoModalOpen) return;
     const interval = window.setInterval(() => {
@@ -483,7 +481,7 @@ const Hero = () => {
 
   const openLightbox = (imgUrl: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setLightboxImage(imgUrl || LEGACY_HERO_PORTRAIT);
+    setLightboxImage(imgUrl || PRIMARY_HERO_PORTRAIT);
     setIsLightboxOpen(true);
     setZoomLevel(1.5);
     setPosition({ x: 0, y: 0 });
@@ -556,15 +554,8 @@ const Hero = () => {
         <div className="w-full max-w-full pt-24 sm:pt-32 pb-16 flex flex-col gap-10 sm:gap-16 relative z-10 overflow-x-clip">
           {/* BAGIAN 1: ORBIT STAGE */}
           <div className="w-full max-w-full relative overflow-hidden">
-            <div className="max-w-6xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 mb-2 text-[10px] font-mono">
-              <button
-                type="button"
-                onClick={() => setLiteMode((v) => !v)}
-                className="px-2.5 py-1 rounded-full bg-slate-900/85 text-cyan-200"
-              >
-                {liteMode ? "⚡ Mode Hemat: ON" : "⚡ Mode Hemat: OFF"}
-              </button>
-              {!liteMode && (
+            {!liteMode && (
+              <div className="max-w-6xl mx-auto px-3 sm:px-6 flex items-center justify-end gap-2 mb-2 text-[10px] font-mono">
                 <button
                   type="button"
                   onClick={() => setIsOrbitPaused((p) => !p)}
@@ -572,8 +563,8 @@ const Hero = () => {
                 >
                   {isOrbitPaused ? "▶ Lanjut Orbit" : "⏸ Jeda Orbit"}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
             <div
               onMouseEnter={() => setIsOrbitPaused(true)}
@@ -585,14 +576,17 @@ const Hero = () => {
                 <img
                   src={portraitSrc}
                   alt="Gerbang Digital Branding Portrait"
+                  onLoad={() => setPortraitLoaded(true)}
                   onError={handlePortraitError}
                   decoding="async"
                   fetchPriority="high"
-                  className="relative z-20 h-[92%] sm:h-[96%] w-auto max-w-[92%] sm:max-w-[62%] object-contain object-top pointer-events-none"
+                  className={`relative z-20 h-[92%] sm:h-[96%] w-auto max-w-[92%] sm:max-w-[62%] object-contain object-top pointer-events-none transition-opacity duration-300 ${
+                    portraitLoaded ? "opacity-100" : "opacity-0"
+                  }`}
                 />
               ) : (
                 <div className="relative z-20 mb-24 px-5 py-3 rounded-2xl bg-cyan-500/10 text-cyan-200 text-xs font-mono">
-                  Simpan foto di public/images/kaka.webp atau kaka.png
+                  Simpan foto di public/images/kaka.png
                 </div>
               )}
 
@@ -774,7 +768,7 @@ const Hero = () => {
                       />
                     ) : (
                       <img
-                        src={getYoutubeThumb(heroData!.youtubeUrl) || LEGACY_HERO_PORTRAIT}
+                        src={getYoutubeThumb(heroData!.youtubeUrl) || PRIMARY_HERO_PORTRAIT}
                         alt="Video preview"
                         loading="lazy"
                         decoding="async"
@@ -854,7 +848,7 @@ const Hero = () => {
                   }`}
                 >
                   <img
-                    src={item.image || LEGACY_HERO_PORTRAIT}
+                    src={item.image || PRIMARY_HERO_PORTRAIT}
                     alt={item.title}
                     loading="lazy"
                     decoding="async"
@@ -862,7 +856,7 @@ const Hero = () => {
                       const img = e.currentTarget;
                       if (img.dataset.fallbackApplied) return;
                       img.dataset.fallbackApplied = "1";
-                      img.src = LEGACY_HERO_PORTRAIT;
+                      img.src = PRIMARY_HERO_PORTRAIT;
                     }}
                     className="w-full h-full object-cover"
                   />
