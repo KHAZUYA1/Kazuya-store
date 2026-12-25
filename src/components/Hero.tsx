@@ -6,7 +6,7 @@ import { doc, getDoc } from "firebase/firestore";
 
 const GerbangDigitalComplete = lazy(() => import("./GerbangDigitalComplete"));
 
-const PRIMARY_HERO_PORTRAIT = "/images/kaka.png";
+const PRIMARY_HERO_PORTRAIT = "/images/kaka.webp";
 const FALLBACK_HERO_PORTRAIT = "/images/hero-branding-30yo.png";
 
 interface HeroData {
@@ -214,15 +214,16 @@ const HERO_CONTENT: Record<
 function detectLiteMode(): boolean {
   if (typeof window === "undefined") return true;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const isMobile = window.innerWidth < 640;
+  const isMobile = window.innerWidth < 768;
   const ua = navigator.userAgent || "";
-  const isMetaBrowser = /FBAN|FBAV|Instagram/i.test(ua);
-  const nav = navigator as Navigator & { deviceMemory?: number };
+  const isMetaBrowser = /FBAN|FBAV|Instagram|FB_IAB/i.test(ua);
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  const saveData = Boolean(nav.connection?.saveData);
   const lowMem = typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4;
   const lowCpu =
     typeof navigator.hardwareConcurrency === "number" &&
     navigator.hardwareConcurrency <= 4;
-  return Boolean(reduced || isMobile || isMetaBrowser || lowMem || lowCpu);
+  return Boolean(reduced || isMobile || isMetaBrowser || saveData || lowMem || lowCpu);
 }
 
 const Hero = () => {
@@ -238,10 +239,10 @@ const Hero = () => {
   const [portraitSrc, setPortraitSrc] = useState<string>(PRIMARY_HERO_PORTRAIT);
   const [portraitLoaded, setPortraitLoaded] = useState<boolean>(false);
   const [portraitFailed, setPortraitFailed] = useState<boolean>(false);
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(true);
   const [showPricing, setShowPricing] = useState<boolean>(false);
 
-  const portraitFallbackRef = useRef<number>(0);
+  const portraitStageRef = useRef<"remote" | "primary" | "fallback" | "failed">("primary");
   const pricingRef = useRef<HTMLDivElement>(null);
 
   const t = HERO_CONTENT[currentLang] || HERO_CONTENT["ID"];
@@ -365,7 +366,7 @@ const Hero = () => {
           obs.disconnect();
         }
       },
-      { rootMargin: "320px" }
+      { rootMargin: "240px" }
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -373,37 +374,37 @@ const Hero = () => {
 
   useEffect(() => {
     let active = true;
-    getDoc(doc(db, "content", "hero_sections"))
-      .then((docSnap) => {
-        if (!active || !docSnap.exists()) return;
-        const data = docSnap.data() as HeroData;
-        setHeroData(data);
-        const remoteUrl = (data.heroImageUrl || data.heroPortraitUrl || "").trim();
-        if (remoteUrl && remoteUrl !== portraitSrc) {
-          portraitFallbackRef.current = 0;
-          setPortraitLoaded(false);
-          setPortraitSrc(remoteUrl);
-          setPortraitFailed(false);
-        }
-      })
-      .catch((error) => console.error(error));
+    const timer = window.setTimeout(() => {
+      getDoc(doc(db, "content", "hero_sections"))
+        .then((docSnap) => {
+          if (!active || !docSnap.exists()) return;
+          const data = docSnap.data() as HeroData;
+          setHeroData(data);
+          const remoteUrl = (data.heroImageUrl || data.heroPortraitUrl || "").trim();
+          if (remoteUrl && portraitStageRef.current === "primary") {
+            portraitStageRef.current = "remote";
+            setPortraitSrc(remoteUrl);
+          }
+        })
+        .catch(() => {});
+    }, liteMode ? 600 : 120);
+
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [portraitSrc]);
+  }, [liteMode]);
 
   const handlePortraitError = () => {
-    const stage = portraitFallbackRef.current;
-    if (stage === 0 && portraitSrc !== PRIMARY_HERO_PORTRAIT) {
-      portraitFallbackRef.current = 1;
-      setPortraitLoaded(false);
+    const stage = portraitStageRef.current;
+    if (stage === "remote") {
+      portraitStageRef.current = "primary";
       setPortraitSrc(PRIMARY_HERO_PORTRAIT);
-    } else if (stage < 2 && portraitSrc !== FALLBACK_HERO_PORTRAIT) {
-      portraitFallbackRef.current = 2;
-      setPortraitLoaded(false);
+    } else if (stage === "primary") {
+      portraitStageRef.current = "fallback";
       setPortraitSrc(FALLBACK_HERO_PORTRAIT);
     } else {
-      portraitFallbackRef.current = 3;
+      portraitStageRef.current = "failed";
       setPortraitFailed(true);
     }
   };
@@ -541,15 +542,21 @@ const Hero = () => {
           background: linear-gradient(135deg, rgba(34, 211, 238, 0.14) 0%, rgba(6, 16, 26, 0.45) 100%);
           box-shadow: 0 0 0 1px rgba(103, 232, 249, 0.35);
         }
+        .hero-below-fold {
+          content-visibility: auto;
+          contain-intrinsic-size: 640px;
+        }
       `}</style>
 
       <section
         id="top"
-        className="font-clean relative w-full max-w-full min-h-screen bg-[#f6f8fa] dark:bg-[#06090f] transition-colors overflow-x-clip"
+        className="font-clean relative w-full max-w-full min-h-screen bg-[#06090f] text-white overflow-x-clip"
       >
-        <div className="hidden sm:block absolute inset-0 pointer-events-none overflow-hidden">
-          <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[480px] bg-gradient-to-b from-cyan-500/18 via-emerald-500/10 to-transparent blur-[90px]" />
-        </div>
+        {!liteMode && (
+          <div className="hidden sm:block absolute inset-0 pointer-events-none overflow-hidden">
+            <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[480px] bg-gradient-to-b from-cyan-500/18 via-emerald-500/10 to-transparent blur-[90px]" />
+          </div>
+        )}
 
         <div className="w-full max-w-full pt-24 sm:pt-32 pb-16 flex flex-col gap-10 sm:gap-16 relative z-10 overflow-x-clip">
           {/* BAGIAN 1: ORBIT STAGE */}
@@ -559,7 +566,7 @@ const Hero = () => {
                 <button
                   type="button"
                   onClick={() => setIsOrbitPaused((p) => !p)}
-                  className="px-2.5 py-1 rounded-full bg-slate-950/80 dark:bg-white/5 text-emerald-300 hover:bg-slate-950 dark:hover:bg-white/10 transition"
+                  className="px-2.5 py-1 rounded-full bg-white/5 text-emerald-300 hover:bg-white/10 transition"
                 >
                   {isOrbitPaused ? "▶ Lanjut Orbit" : "⏸ Jeda Orbit"}
                 </button>
@@ -580,13 +587,13 @@ const Hero = () => {
                   onError={handlePortraitError}
                   decoding="async"
                   fetchPriority="high"
-                  className={`relative z-20 h-[92%] sm:h-[96%] w-auto max-w-[92%] sm:max-w-[62%] object-contain object-top pointer-events-none transition-opacity duration-300 ${
-                    portraitLoaded ? "opacity-100" : "opacity-0"
+                  className={`relative z-20 h-[92%] sm:h-[96%] w-auto max-w-[92%] sm:max-w-[62%] object-contain object-top pointer-events-none transition-opacity duration-200 ${
+                    portraitLoaded ? "opacity-100" : "opacity-80"
                   }`}
                 />
               ) : (
                 <div className="relative z-20 mb-24 px-5 py-3 rounded-2xl bg-cyan-500/10 text-cyan-200 text-xs font-mono">
-                  Simpan foto di public/images/kaka.png
+                  Simpan foto di public/images/kaka.webp
                 </div>
               )}
 
@@ -644,11 +651,12 @@ const Hero = () => {
                           : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
                         transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
                         transformStyle: "preserve-3d",
+                        willChange: "transform",
                         zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
                         opacity: isSpotlight ? 1 : depth > 0.5 ? 0.25 : 0.52,
                         backfaceVisibility: "hidden",
                       }}
-                      className={`group absolute text-left transition-transform duration-300 ease-out ${
+                      className={`group absolute text-left ${
                         isSpotlight ? "w-[152px] sm:w-[216px]" : "w-[98px] sm:w-[138px]"
                       }`}
                     >
@@ -704,26 +712,26 @@ const Hero = () => {
           <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 space-y-5 text-center min-w-0">
             <div className="inline-flex max-w-full items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 min-w-0">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-              <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-300 truncate">
+              <span className="text-[11px] font-bold text-emerald-300 truncate">
                 {t.badge}
               </span>
             </div>
 
-            <h1 className="max-w-full break-words text-[clamp(1.4rem,6.4vw,3rem)] font-black text-slate-900 dark:text-white leading-[1.18]">
+            <h1 className="max-w-full break-words text-[clamp(1.4rem,6.4vw,3rem)] font-black text-white leading-[1.18]">
               {t.title1}{" "}
               <span className="font-artistic italic font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400 pr-1">
                 {liteMode ? words[0] : text}
               </span>
             </h1>
 
-            <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-base max-w-2xl mx-auto leading-relaxed">
+            <p className="text-slate-300 text-xs sm:text-base max-w-2xl mx-auto leading-relaxed">
               {t.subtitle}
             </p>
 
-            <div className="flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-              <span className="px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/[0.04]">✓ {t.point1}</span>
-              <span className="px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/[0.04]">✓ {t.point2}</span>
-              <span className="px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/[0.04]">✓ {t.point3}</span>
+            <div className="flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-slate-200">
+              <span className="px-3 py-1.5 rounded-full bg-white/[0.04]">✓ {t.point1}</span>
+              <span className="px-3 py-1.5 rounded-full bg-white/[0.04]">✓ {t.point2}</span>
+              <span className="px-3 py-1.5 rounded-full bg-white/[0.04]">✓ {t.point3}</span>
             </div>
 
             <div className="pt-1 flex flex-col sm:flex-row gap-3 justify-center w-full">
@@ -737,7 +745,7 @@ const Hero = () => {
               <button
                 type="button"
                 onClick={() => scrollRef.current?.scrollIntoView({ behavior: liteMode ? "auto" : "smooth" })}
-                className="w-full sm:w-auto px-6 py-3.5 bg-white/80 dark:bg-white/[0.04] text-slate-800 dark:text-white font-bold rounded-2xl text-xs sm:text-sm"
+                className="w-full sm:w-auto px-6 py-3.5 bg-white/[0.04] text-white font-bold rounded-2xl text-xs sm:text-sm"
               >
                 {t.galleryTitle} ↓
               </button>
@@ -755,7 +763,7 @@ const Hero = () => {
                       setIsVideoModalOpen(true);
                     }
                   }}
-                  className="w-full overflow-hidden rounded-2xl bg-white/90 dark:bg-white/[0.04] border border-cyan-500/20 p-2.5 flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+                  className="w-full overflow-hidden rounded-2xl bg-white/[0.04] border border-cyan-500/20 p-2.5 flex items-center gap-2.5 text-left cursor-pointer min-w-0"
                 >
                   <div className={`relative overflow-hidden rounded-xl bg-black shrink-0 flex items-center justify-center ${isPortrait ? "w-12 h-16" : "w-20 sm:w-28 aspect-video"}`}>
                     {isDirectVideo(heroData!.youtubeUrl) ? (
@@ -780,12 +788,12 @@ const Hero = () => {
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-mono uppercase text-cyan-500 truncate">{t.videoTag}</div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    <div className="text-[10px] font-mono uppercase text-cyan-400 truncate">{t.videoTag}</div>
+                    <div className="text-xs font-bold text-white truncate">
                       {isEn ? "Watch workflow & validation overview" : "Ringkasan alur validasi & blueprint"}
                     </div>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 text-[10px] sm:text-[11px] font-bold">
+                  <span className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-[10px] sm:text-[11px] font-bold">
                     Putar ⤢
                   </span>
                 </div>
@@ -794,20 +802,20 @@ const Hero = () => {
           </div>
 
           {/* BAGIAN 1C: ALUR 6 LANGKAH */}
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-4 min-w-0">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-4 min-w-0 hero-below-fold">
             <div className="text-center sm:text-left">
-              <span className="text-emerald-500 font-bold tracking-widest text-[10px] uppercase block">{t.flowEyebrow}</span>
-              <h2 className="font-artistic text-slate-900 dark:text-white font-bold text-xl sm:text-3xl mt-0.5">{t.flowTitle}</h2>
+              <span className="text-emerald-400 font-bold tracking-widest text-[10px] uppercase block">{t.flowEyebrow}</span>
+              <h2 className="font-artistic text-white font-bold text-xl sm:text-3xl mt-0.5">{t.flowTitle}</h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {flowSteps.map((item) => (
-                <div key={item.step} className="rounded-2xl bg-white/85 dark:bg-white/[0.03] p-3.5 flex items-start gap-3">
+                <div key={item.step} className="rounded-2xl bg-white/[0.03] p-3.5 flex items-start gap-3">
                   <span className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 shrink-0">
                     {item.step}
                   </span>
                   <div>
-                    <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">{item.title}</div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{item.desc}</div>
+                    <div className="font-bold text-xs sm:text-sm text-white">{item.title}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{item.desc}</div>
                   </div>
                 </div>
               ))}
@@ -815,20 +823,20 @@ const Hero = () => {
           </div>
 
           {/* BAGIAN 2: PENAWARAN (LAZY) */}
-          <div ref={pricingRef} id="pricing-section" className="w-full max-w-full overflow-x-clip scroll-mt-24 min-h-[200px]">
+          <div ref={pricingRef} id="pricing-section" className="w-full max-w-full overflow-x-clip scroll-mt-24 min-h-[200px] hero-below-fold">
             {showPricing && (
               <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Memuat paket...</div>}>
-                <GerbangDigitalComplete isDarkMode={Boolean(isDark)} lang={currentLang} />
+                <GerbangDigitalComplete isDarkMode={isDark ?? true} lang={currentLang} />
               </Suspense>
             )}
           </div>
 
           {/* BAGIAN 3: GALERI CAROUSEL */}
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-5 pt-2 min-w-0">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-5 pt-2 min-w-0 hero-below-fold">
             <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-2">
               <div>
-                <span className="text-cyan-500 font-bold tracking-widest text-[10px] uppercase block">{t.gallerySubtitle}</span>
-                <h3 className="font-artistic text-slate-900 dark:text-white font-bold text-2xl sm:text-3xl">{t.galleryTitle}</h3>
+                <span className="text-cyan-400 font-bold tracking-widest text-[10px] uppercase block">{t.gallerySubtitle}</span>
+                <h3 className="font-artistic text-white font-bold text-2xl sm:text-3xl">{t.galleryTitle}</h3>
               </div>
               <span className="hidden sm:inline text-slate-400 text-xs">{t.galleryHint}</span>
             </div>
