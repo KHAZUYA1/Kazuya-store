@@ -1,13 +1,73 @@
 import React, { useState, useEffect } from 'react';
-import { auth, db } from '../lib/firebase';
-import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { getAuthInstance, getDb } from '../lib/firebase';
 import { Mail, Lock, User, Phone, ArrowRight, ShieldCheck, ArrowLeft, Home } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
 interface RegisterProps {
   onBackToMenu?: () => void;
 }
+
+interface RegisterLocaleText {
+  backMenu: string;
+  title: string;
+  sub: string;
+  namePlaceholder: string;
+  emailPlaceholder: string;
+  waPlaceholder: string;
+  passPlaceholder: string;
+  confirmPlaceholder: string;
+  btnText: string;
+  btnLoading: string;
+  errNotMatch: string;
+  msgSuccess: string;
+  msgFail: string;
+  haveAccount: string;
+  loginHere: string;
+}
+
+interface RegisterTextDictionary {
+  ID: RegisterLocaleText;
+  EN: RegisterLocaleText;
+}
+
+const DEFAULT_TEXT: RegisterTextDictionary = {
+  ID: {
+    backMenu: 'Kembali ke Menu Utama',
+    title: 'Buat Akun Smart-Assist & Fullstack',
+    sub: 'Daftar untuk mengakses modul pembuka dan alur belajar di ekosistem resmi.',
+    namePlaceholder: 'Nama Lengkap',
+    emailPlaceholder: 'Email Aktif (Wajib)',
+    waPlaceholder: 'Nomor WhatsApp (Contoh: 0812...)',
+    passPlaceholder: 'Buat Password (Minimal 6 Karakter)',
+    confirmPlaceholder: 'Ulangi Password Anda',
+    btnText: 'DAFTAR AKUN',
+    btnLoading: 'Memproses Data...',
+    errNotMatch: 'Pendaftaran Gagal: Konfirmasi Password tidak cocok!',
+    msgSuccess:
+      'Pendaftaran Berhasil! Silakan cek Inbox atau folder Spam Email Anda untuk klik link verifikasi.',
+    msgFail: 'Gagal mendaftar: ',
+    haveAccount: 'Sudah punya akun?',
+    loginHere: 'Login di sini',
+  },
+  EN: {
+    backMenu: 'Back to Main Menu',
+    title: 'Create Smart-Assist & Fullstack Account',
+    sub: 'Register to access starter modules and the structured learning path.',
+    namePlaceholder: 'Full Name',
+    emailPlaceholder: 'Active Email (Required)',
+    waPlaceholder: 'WhatsApp Number (Example: +62812...)',
+    passPlaceholder: 'Create Password (Min. 6 Characters)',
+    confirmPlaceholder: 'Repeat Your Password',
+    btnText: 'CREATE ACCOUNT',
+    btnLoading: 'Processing Data...',
+    errNotMatch: 'Registration Failed: Passwords do not match!',
+    msgSuccess:
+      'Registration Successful! Please check your Inbox or Spam folder to click the verification link.',
+    msgFail: 'Registration Failed: ',
+    haveAccount: 'Already have an account?',
+    loginHere: 'Login here',
+  },
+};
 
 const Register = ({ onBackToMenu }: RegisterProps) => {
   const { currentLang } = useLanguage();
@@ -17,59 +77,25 @@ const Register = ({ onBackToMenu }: RegisterProps) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
-
-  const defaultText = {
-    ID: {
-      backMenu: 'Kembali ke Menu Utama',
-      title: 'Buat Akun Smart-Assist & Fullstack',
-      sub: 'Daftar untuk mengakses modul pembuka dan alur belajar di ekosistem resmi.',
-      namePlaceholder: 'Nama Lengkap',
-      emailPlaceholder: 'Email Aktif (Wajib)',
-      waPlaceholder: 'Nomor WhatsApp (Contoh: 0812...)',
-      passPlaceholder: 'Buat Password (Minimal 6 Karakter)',
-      confirmPlaceholder: 'Ulangi Password Anda',
-      btnText: 'DAFTAR AKUN',
-      btnLoading: 'Memproses Data...',
-      errNotMatch: 'Pendaftaran Gagal: Konfirmasi Password tidak cocok!',
-      msgSuccess:
-        'Pendaftaran Berhasil! Silakan cek Inbox atau folder Spam Email Anda untuk klik link verifikasi.',
-      msgFail: 'Gagal mendaftar: ',
-      haveAccount: 'Sudah punya akun?',
-      loginHere: 'Login di sini',
-    },
-    EN: {
-      backMenu: 'Back to Main Menu',
-      title: 'Create Smart-Assist & Fullstack Account',
-      sub: 'Register to access starter modules and the structured learning path.',
-      namePlaceholder: 'Full Name',
-      emailPlaceholder: 'Active Email (Required)',
-      waPlaceholder: 'WhatsApp Number (Example: +62812...)',
-      passPlaceholder: 'Create Password (Min. 6 Characters)',
-      confirmPlaceholder: 'Repeat Your Password',
-      btnText: 'CREATE ACCOUNT',
-      btnLoading: 'Processing Data...',
-      errNotMatch: 'Registration Failed: Passwords do not match!',
-      msgSuccess:
-        'Registration Successful! Please check your Inbox or Spam folder to click the verification link.',
-      msgFail: 'Registration Failed: ',
-      haveAccount: 'Already have an account?',
-      loginHere: 'Login here',
-    },
-  };
-
-  const [textData, setTextData] = useState<any>(defaultText);
+  const [textData, setTextData] = useState<RegisterTextDictionary>(DEFAULT_TEXT);
 
   useEffect(() => {
+    let active = true;
+
     const fetchRegistrationText = async () => {
       try {
-        const docRef = doc(db, 'settings', 'registration_text');
+        const [firestoreDb, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import('firebase/firestore'),
+        ]);
+        const docRef = doc(firestoreDb, 'settings', 'registration_text');
         const docSnap = await getDoc(docRef);
 
-        if (docSnap.exists()) {
-          const dbData = docSnap.data();
+        if (active && docSnap.exists()) {
+          const dbData = docSnap.data() as Partial<Record<'ID' | 'EN', Partial<RegisterLocaleText>>>;
           setTextData({
-            ID: { ...defaultText.ID, ...(dbData.ID || {}) },
-            EN: { ...defaultText.EN, ...(dbData.EN || {}) },
+            ID: { ...DEFAULT_TEXT.ID, ...(dbData.ID || {}) },
+            EN: { ...DEFAULT_TEXT.EN, ...(dbData.EN || {}) },
           });
         }
       } catch (error) {
@@ -78,6 +104,9 @@ const Register = ({ onBackToMenu }: RegisterProps) => {
     };
 
     fetchRegistrationText();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const lang = currentLang === 'EN' ? 'EN' : 'ID';
@@ -104,16 +133,23 @@ const Register = ({ onBackToMenu }: RegisterProps) => {
     }
 
     try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
+      const [authInstance, authMod, firestoreDb, firestoreMod] = await Promise.all([
+        getAuthInstance(),
+        import('firebase/auth'),
+        getDb(),
+        import('firebase/firestore'),
+      ]);
+
+      const userCredential = await authMod.createUserWithEmailAndPassword(
+        authInstance,
         formData.email,
-        formData.password
+        formData.password,
       );
       const user = userCredential.user;
 
-      await sendEmailVerification(user);
+      await authMod.sendEmailVerification(user);
 
-      await setDoc(doc(db, 'users', user.uid), {
+      await firestoreMod.setDoc(firestoreMod.doc(firestoreDb, 'users', user.uid), {
         uid: user.uid,
         nama: formData.nama,
         email: formData.email,
@@ -128,9 +164,10 @@ const Register = ({ onBackToMenu }: RegisterProps) => {
 
       setFormData({ nama: '', email: '', wa: '', password: '' });
       setConfirmPassword('');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error pendaftaran:', error);
-      setMessage(t.msgFail + error.message);
+      const errMsg = error instanceof Error ? error.message : 'Terjadi kesalahan saat mendaftar.';
+      setMessage(t.msgFail + errMsg);
       setIsSuccess(false);
     } finally {
       setLoading(false);

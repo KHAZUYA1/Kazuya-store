@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
-import { auth, db } from '../lib/firebase';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { getAuthInstance, getDb } from '../lib/firebase';
 import { Mail, Lock, LogIn, ShieldAlert, ArrowLeft, Home } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -69,7 +67,16 @@ const MemberLogin = ({ onBackToMenu }: MemberLoginProps) => {
     setError('');
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const [authInstance, { signInWithEmailAndPassword }] = await Promise.all([
+        getAuthInstance(),
+        import('firebase/auth'),
+      ]);
+
+      const userCredential = await signInWithEmailAndPassword(
+        authInstance,
+        email,
+        password,
+      );
       const user = userCredential.user;
 
       if (!user.emailVerified) {
@@ -78,7 +85,12 @@ const MemberLogin = ({ onBackToMenu }: MemberLoginProps) => {
         return;
       }
 
-      const userDoc = await getDoc(doc(db, 'users', user.uid));
+      const [firestoreDb, { doc, getDoc }] = await Promise.all([
+        getDb(),
+        import('firebase/firestore'),
+      ]);
+
+      const userDoc = await getDoc(doc(firestoreDb, 'users', user.uid));
 
       if (userDoc.exists()) {
         const userData = userDoc.data();
@@ -93,7 +105,7 @@ const MemberLogin = ({ onBackToMenu }: MemberLoginProps) => {
       } else {
         setError(t.errNotFound);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error login:', err);
       setError(t.errWrong);
     } finally {

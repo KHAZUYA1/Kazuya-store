@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { db } from '../../lib/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { getDb } from '../../lib/firebase';
 import { uploadBrandLogo } from '../../utils/storageUpload';
 import {
   Save, Globe, MessageCircle, Type, CreditCard, Link,
   CheckCircle, AlertCircle, Mail, Image as ImageIcon,
   PlayCircle, Upload
 } from 'lucide-react';
+
+interface PaymentLinksState {
+  basic: string;
+  premium: string;
+  pro: string;
+}
 
 const AdminGeneralSettings = () => {
   const [loading, setLoading] = useState(false);
@@ -25,7 +30,7 @@ const AdminGeneralSettings = () => {
   });
 
   // --- STATE 2: LINK PEMBAYARAN ---
-  const [paymentLinks, setPaymentLinks] = useState({
+  const [paymentLinks, setPaymentLinks] = useState<PaymentLinksState>({
     basic: '',
     premium: '',
     pro: ''
@@ -39,28 +44,47 @@ const AdminGeneralSettings = () => {
 
   // 1. Fetch Data saat Load
   useEffect(() => {
+    let active = true;
+
     const fetchData = async () => {
       try {
-        const genSnap = await getDoc(doc(db, "content", "general_settings"));
-        if (genSnap.exists()) {
+        const [firestoreDb, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import('firebase/firestore')
+        ]);
+
+        const genSnap = await getDoc(doc(firestoreDb, 'content', 'general_settings'));
+        if (active && genSnap.exists()) {
           setGeneralData((prev) => ({ ...prev, ...genSnap.data() }));
         }
 
-        const paySnap = await getDoc(doc(db, "content", "payment_links"));
-        if (paySnap.exists()) setPaymentLinks(paySnap.data() as any);
+        const paySnap = await getDoc(doc(firestoreDb, 'content', 'payment_links'));
+        if (active && paySnap.exists()) {
+          const payData = paySnap.data() as Partial<PaymentLinksState>;
+          setPaymentLinks({
+            basic: payData.basic || '',
+            premium: payData.premium || '',
+            pro: payData.pro || ''
+          });
+        }
 
-        const videoSnap = await getDoc(doc(db, "settings", "kurikulum"));
-        if (videoSnap.exists()) {
+        const videoSnap = await getDoc(doc(firestoreDb, 'settings', 'kurikulum'));
+        if (active && videoSnap.exists()) {
+          const videoData = videoSnap.data();
           setFreeVideoLinks({
-            link_modul_1: videoSnap.data().link_modul_1 || '',
-            link_modul_2: videoSnap.data().link_modul_2 || ''
+            link_modul_1: videoData.link_modul_1 || '',
+            link_modul_2: videoData.link_modul_2 || ''
           });
         }
       } catch (error) {
-        console.error("Error fetching settings:", error);
+        console.error('Error fetching settings:', error);
       }
     };
+
     fetchData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Upload Logo ke Firebase Storage
@@ -75,9 +99,13 @@ const AdminGeneralSettings = () => {
     try {
       const downloadUrl = await uploadBrandLogo(file);
       setGeneralData((prev) => ({ ...prev, logoUrl: downloadUrl }));
-    } catch (error: any) {
-      alert(error?.message || "Gagal mengunggah logo ke Firebase Storage!");
-      console.error("Logo upload error:", error);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunggah logo ke Firebase Storage!';
+      alert(message);
+      console.error('Logo upload error:', error);
     } finally {
       setUploadingLogo(false);
     }
@@ -88,7 +116,7 @@ const AdminGeneralSettings = () => {
     e.preventDefault();
 
     if (uploadingLogo) {
-      alert("Tunggu hingga proses upload logo selesai terlebih dahulu.");
+      alert('Tunggu hingga proses upload logo selesai terlebih dahulu.');
       return;
     }
 
@@ -96,19 +124,28 @@ const AdminGeneralSettings = () => {
     setSuccess(false);
 
     try {
-      await setDoc(doc(db, "content", "general_settings"), generalData);
-      await setDoc(doc(db, "content", "payment_links"), paymentLinks);
+      const [firestoreDb, { doc, setDoc }] = await Promise.all([
+        getDb(),
+        import('firebase/firestore')
+      ]);
 
-      await setDoc(doc(db, "settings", "kurikulum"), {
-        link_modul_1: freeVideoLinks.link_modul_1,
-        link_modul_2: freeVideoLinks.link_modul_2
-      }, { merge: true });
+      await setDoc(doc(firestoreDb, 'content', 'general_settings'), generalData);
+      await setDoc(doc(firestoreDb, 'content', 'payment_links'), paymentLinks);
+
+      await setDoc(
+        doc(firestoreDb, 'settings', 'kurikulum'),
+        {
+          link_modul_1: freeVideoLinks.link_modul_1,
+          link_modul_2: freeVideoLinks.link_modul_2
+        },
+        { merge: true }
+      );
 
       setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
-    } catch (e) {
-      alert("Gagal menyimpan pengaturan!");
-      console.error(e);
+      window.setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      alert('Gagal menyimpan pengaturan!');
+      console.error(err);
     } finally {
       setLoading(false);
     }
@@ -237,7 +274,7 @@ const AdminGeneralSettings = () => {
                 value={generalData.email}
                 onChange={(e) => setGeneralData({ ...generalData, email: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-pink-500 transition-colors"
-                placeholder="Contoh: admin@gerbangdigital.com"
+                placeholder="Contoh: admin@gerbangdigital.my.id"
               />
             </div>
           </div>
@@ -265,7 +302,7 @@ const AdminGeneralSettings = () => {
                 value={generalData.footerText}
                 onChange={(e) => setGeneralData({ ...generalData, footerText: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                placeholder="Contoh: © 2026 Gerbang Digital Corp"
+                placeholder="Contoh: © 2026 Gerbang Digital Technology"
               />
             </div>
           </div>

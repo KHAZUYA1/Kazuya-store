@@ -1,13 +1,6 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { db } from "../../lib/firebase";
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import {
-  getStorage,
-  ref,
-  uploadBytesResumable,
-  getDownloadURL,
-} from "firebase/storage";
+import { getDb, getStorageInstance } from "../../lib/firebase";
 import {
   Smartphone,
   Monitor,
@@ -28,6 +21,15 @@ interface SlideItem {
 
 type HeroMediaType = "video" | "image";
 type VideoOrientation = "landscape" | "portrait";
+
+interface HeroSectionsDoc {
+  heroMediaType?: string;
+  youtubeUrl?: string;
+  heroImageUrl?: string;
+  heroPortraitUrl?: string;
+  videoOrientation?: string;
+  carouselImages?: SlideItem[];
+}
 
 const MAX_IMAGE_MB = 8;
 const MAX_VIDEO_MB = 80;
@@ -99,12 +101,18 @@ const AdminHeroManager = () => {
 
   // 1. Ambil Data dari Firestore
   useEffect(() => {
+    let active = true;
+
     const fetchData = async () => {
       try {
-        const docRef = doc(db, "content", "hero_sections");
+        const [firestoreDb, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import("firebase/firestore"),
+        ]);
+        const docRef = doc(firestoreDb, "content", "hero_sections");
         const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          const data = docSnap.data() as Record<string, any>;
+        if (active && docSnap.exists()) {
+          const data = docSnap.data() as HeroSectionsDoc;
           setHeroMediaType(data.heroMediaType === "image" ? "image" : "video");
           setYoutubeUrl(data.youtubeUrl || "");
           setHeroImageUrl(data.heroImageUrl || data.heroPortraitUrl || "");
@@ -119,7 +127,11 @@ const AdminHeroManager = () => {
         console.error(err);
       }
     };
+
     fetchData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // 2. Simpan ke Firestore (merge: true agar field lain aman)
@@ -136,8 +148,13 @@ const AdminHeroManager = () => {
       const cleanImage = nextImageUrl.trim();
       const cleanVideo = nextVideoUrl.trim();
 
+      const [firestoreDb, { doc, setDoc, serverTimestamp }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+
       await setDoc(
-        doc(db, "content", "hero_sections"),
+        doc(firestoreDb, "content", "hero_sections"),
         {
           heroMediaType: nextType,
           youtubeUrl: cleanVideo,
@@ -167,12 +184,17 @@ const AdminHeroManager = () => {
   };
 
   // Upload file ke Firebase Storage
-  const uploadFileToStorage = (
+  const uploadFileToStorage = async (
     file: File,
     folder: "image" | "video" | "slide",
   ): Promise<string> => {
+    const [storage, { ref, uploadBytesResumable, getDownloadURL }] =
+      await Promise.all([
+        getStorageInstance(),
+        import("firebase/storage"),
+      ]);
+
     return new Promise((resolve, reject) => {
-      const storage = getStorage();
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       const storagePath = `hero-media/${folder}/${Date.now()}_${safeName}`;
       const storageRef = ref(storage, storagePath);
@@ -247,12 +269,13 @@ const AdminHeroManager = () => {
       setStatusMessage(
         `✅ ${isImage ? "Foto" : "Video"} berhasil diupload & disimpan.`,
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setStatusMessage(`❌ Upload gagal: ${err?.message || "Error"}`);
+      const message = err instanceof Error ? err.message : "Error";
+      setStatusMessage(`❌ Upload gagal: ${message}`);
     } finally {
       setUploadingTarget(null);
-      setTimeout(() => setUploadProgress(null), 1200);
+      window.setTimeout(() => setUploadProgress(null), 1200);
       e.target.value = "";
     }
   };
@@ -276,12 +299,13 @@ const AdminHeroManager = () => {
     try {
       const url = await uploadFileToStorage(file, "slide");
       setModalForm((prev) => ({ ...prev, image: url }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      alert(`Upload slide gagal: ${err?.message || "Error"}`);
+      const message = err instanceof Error ? err.message : "Error";
+      alert(`Upload slide gagal: ${message}`);
     } finally {
       setUploadingTarget(null);
-      setTimeout(() => setUploadProgress(null), 1200);
+      window.setTimeout(() => setUploadProgress(null), 1200);
       e.target.value = "";
     }
   };

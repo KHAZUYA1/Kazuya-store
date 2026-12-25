@@ -1,20 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { signOut } from "firebase/auth";
-import {
-  collection,
-  getDocs,
-  deleteDoc,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  addDoc,
-  query,
-  orderBy,
-} from "firebase/firestore";
-import { auth, db } from "../lib/firebase";
+import { getAuthInstance, getDb } from "../lib/firebase";
 
 // IMPORT KOMPONEN LAIN
 import AdminLogin from "./AdminLogin";
@@ -46,6 +33,42 @@ import {
 
 type HeroMediaType = "video" | "image";
 type VideoOrientation = "landscape" | "portrait";
+
+interface HeroDocData {
+  heroMediaType?: string;
+  youtubeUrl?: string;
+  heroImageUrl?: string;
+  heroPortraitUrl?: string;
+  videoOrientation?: string;
+}
+
+interface MemberRecord {
+  id: string;
+  nama?: string;
+  email?: string;
+  wa?: string;
+  status_bayar?: string;
+  createdAt?: { toDate?: () => Date } | string | number;
+  tanggal_daftar?: string;
+}
+
+interface CurriculumRecord {
+  id: string;
+  title?: string;
+  description?: string;
+  desc?: string;
+  longDesc?: string;
+  duration?: string;
+  url?: string;
+  type?: string;
+  order?: number;
+  isFree?: boolean;
+}
+
+const getErrorMessage = (err: unknown, fallback = "Unknown error"): string => {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+};
 
 // --- GRAFIK BATANG PRO (SKALA DINAMIS & ANTI-MENTOK) ---
 const SalesChart = ({
@@ -137,12 +160,18 @@ const HeroMediaSettingsCard = ({ onSaved }: { onSaved?: () => void }) => {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+
     const loadHeroMedia = async () => {
       setLoadingMedia(true);
       try {
-        const snap = await getDoc(doc(db, "content", "hero_sections"));
-        if (snap.exists()) {
-          const data = snap.data() as any;
+        const [firestoreDb, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import("firebase/firestore"),
+        ]);
+        const snap = await getDoc(doc(firestoreDb, "content", "hero_sections"));
+        if (active && snap.exists()) {
+          const data = snap.data() as HeroDocData;
           setMediaType(data.heroMediaType === "image" ? "image" : "video");
           setYoutubeUrl(data.youtubeUrl || "");
           setHeroImageUrl(data.heroImageUrl || data.heroPortraitUrl || "");
@@ -153,10 +182,14 @@ const HeroMediaSettingsCard = ({ onSaved }: { onSaved?: () => void }) => {
       } catch (err) {
         console.error("Gagal memuat media hero:", err);
       } finally {
-        setLoadingMedia(false);
+        if (active) setLoadingMedia(false);
       }
     };
+
     loadHeroMedia();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSaveMedia = async () => {
@@ -164,8 +197,12 @@ const HeroMediaSettingsCard = ({ onSaved }: { onSaved?: () => void }) => {
     setFeedback(null);
     try {
       const cleanImage = heroImageUrl.trim();
+      const [firestoreDb, { doc, setDoc }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
       await setDoc(
-        doc(db, "content", "hero_sections"),
+        doc(firestoreDb, "content", "hero_sections"),
         {
           heroMediaType: mediaType,
           youtubeUrl: youtubeUrl.trim(),
@@ -177,9 +214,9 @@ const HeroMediaSettingsCard = ({ onSaved }: { onSaved?: () => void }) => {
       );
       setFeedback("✅ Pengaturan media utama hero tersimpan ke Firestore.");
       onSaved?.();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFeedback(
-        "❌ Gagal menyimpan media hero: " + (err?.message || "Unknown error"),
+        "❌ Gagal menyimpan media hero: " + getErrorMessage(err),
       );
     } finally {
       setSaving(false);
@@ -357,8 +394,8 @@ const AdminDashboard = () => {
     chartDataUnpaid: [0, 0, 0, 0, 0, 0, 0],
   });
 
-  const [members, setMembers] = useState<any[]>([]);
-  const [modules, setModules] = useState<any[]>([]);
+  const [members, setMembers] = useState<MemberRecord[]>([]);
+  const [modules, setModules] = useState<CurriculumRecord[]>([]);
   const [isFetching, setIsFetching] = useState(false);
 
   const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
@@ -377,53 +414,55 @@ const AdminDashboard = () => {
     if (!loading && user && user.email !== MASTER_ADMIN_EMAIL) navigate("/");
   }, [user, loading, navigate]);
 
-  useEffect(() => {
-    if (!loading && user && user.email === MASTER_ADMIN_EMAIL) {
-      fetchAllRealData();
-    }
-  }, [user, loading, refreshKey]);
-
   const fetchAllRealData = async () => {
     setIsFetching(true);
 
-    let tempMembers: any[] = [];
-    let tempModules: any[] = [];
-    let tempProducts: any[] = [];
+    let tempMembers: MemberRecord[] = [];
+    let tempModules: CurriculumRecord[] = [];
+    let tempProductsCount = 0;
 
     try {
-      const memSnap = await getDocs(collection(db, "users"));
-      tempMembers = memSnap.docs.map((docItem) => ({
-        id: docItem.id,
-        ...docItem.data(),
-      }));
-      setMembers(tempMembers);
+      const [firestoreDb, firestoreMod] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+      const { collection, getDocs, query, orderBy } = firestoreMod;
+
+      try {
+        const memSnap = await getDocs(collection(firestoreDb, "users"));
+        tempMembers = memSnap.docs.map((docItem) => ({
+          id: docItem.id,
+          ...(docItem.data() as Omit<MemberRecord, "id">),
+        }));
+        setMembers(tempMembers);
+      } catch (e) {
+        console.error("Gagal load users:", e);
+      }
+
+      try {
+        const modSnap = await getDocs(
+          query(collection(firestoreDb, "curriculum"), orderBy("order", "asc")),
+        );
+        tempModules = modSnap.docs.map((docItem) => ({
+          id: docItem.id,
+          ...(docItem.data() as Omit<CurriculumRecord, "id">),
+        }));
+        setModules(tempModules);
+      } catch (e) {
+        console.error("Gagal load curriculum:", e);
+      }
+
+      try {
+        const prodSnap = await getDocs(collection(firestoreDb, "products"));
+        tempProductsCount = prodSnap.size;
+      } catch (e) {
+        console.error("Gagal load products:", e);
+      }
     } catch (e) {
-      console.error("Gagal load users:", e);
+      console.error("Gagal memuat Firestore:", e);
     }
 
-    try {
-      const modSnap = await getDocs(
-        query(collection(db, "curriculum"), orderBy("order", "asc")),
-      );
-      tempModules = modSnap.docs.map((docItem) => ({
-        id: docItem.id,
-        ...docItem.data(),
-      }));
-      setModules(tempModules);
-    } catch (e) {
-      console.error("Gagal load curriculum:", e);
-    }
-
-    try {
-      const prodSnap = await getDocs(collection(db, "products"));
-      tempProducts = prodSnap.docs.map((docItem) => docItem.data());
-    } catch (e) {
-      console.error("Gagal load products:", e);
-    }
-
-    const realBuyers = tempMembers.filter(
-      (m: any) => m.status_bayar === "lunas",
-    );
+    const realBuyers = tempMembers.filter((m) => m.status_bayar === "lunas");
     const hargaPaketVIP = 890000;
     const realRevenue = realBuyers.length * hargaPaketVIP;
 
@@ -437,13 +476,13 @@ const AdminDashboard = () => {
       return d.getTime();
     });
 
-    tempMembers.forEach((m: any) => {
+    tempMembers.forEach((m) => {
       let regDate: Date;
 
-      if (m.createdAt && m.createdAt.toDate) {
+      if (m.createdAt && typeof m.createdAt === "object" && "toDate" in m.createdAt && m.createdAt.toDate) {
         regDate = m.createdAt.toDate();
       } else if (m.createdAt) {
-        regDate = new Date(m.createdAt);
+        regDate = new Date(m.createdAt as string | number);
       } else if (m.tanggal_daftar) {
         regDate = new Date(m.tanggal_daftar);
       } else {
@@ -465,7 +504,7 @@ const AdminDashboard = () => {
     });
 
     setStats({
-      totalProducts: tempProducts.length,
+      totalProducts: tempProductsCount,
       totalMembers: tempMembers.length,
       totalBuyers: realBuyers.length,
       totalModules: tempModules.length,
@@ -477,16 +516,42 @@ const AdminDashboard = () => {
     setIsFetching(false);
   };
 
+  useEffect(() => {
+    if (!loading && user && user.email === MASTER_ADMIN_EMAIL) {
+      fetchAllRealData();
+    }
+  }, [user, loading, refreshKey]);
+
+  const handleSignOut = async () => {
+    try {
+      const [authInstance, { signOut }] = await Promise.all([
+        getAuthInstance(),
+        import("firebase/auth"),
+      ]);
+      await signOut(authInstance);
+    } catch (err) {
+      console.error("Gagal logout:", err);
+    }
+  };
+
   const handleDeleteMember = async (id: string) => {
     if (window.confirm("Hapus member ini secara permanen?")) {
-      await deleteDoc(doc(db, "users", id));
+      const [firestoreDb, { doc, deleteDoc }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+      await deleteDoc(doc(firestoreDb, "users", id));
       fetchAllRealData();
     }
   };
 
-  const togglePaymentStatus = async (id: string, currentStatus: string) => {
+  const togglePaymentStatus = async (id: string, currentStatus?: string) => {
     const newStatus = currentStatus === "lunas" ? "belum" : "lunas";
-    await updateDoc(doc(db, "users", id), { status_bayar: newStatus });
+    const [firestoreDb, { doc, updateDoc }] = await Promise.all([
+      getDb(),
+      import("firebase/firestore"),
+    ]);
+    await updateDoc(doc(firestoreDb, "users", id), { status_bayar: newStatus });
     fetchAllRealData();
   };
 
@@ -504,23 +569,31 @@ const AdminDashboard = () => {
         isFree: newModule.isFree || false,
       };
 
+      const [firestoreDb, firestoreMod] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+
       if (editingModuleId) {
-        const docRef = doc(db, "curriculum", editingModuleId);
-        await updateDoc(docRef, payload);
+        const docRef = firestoreMod.doc(firestoreDb, "curriculum", editingModuleId);
+        await firestoreMod.updateDoc(docRef, payload);
         setFormBanner("✅ Materi kurikulum berhasil diperbarui.");
       } else {
-        await addDoc(collection(db, "curriculum"), payload);
+        await firestoreMod.addDoc(
+          firestoreMod.collection(firestoreDb, "curriculum"),
+          payload,
+        );
         setFormBanner("✅ Modul baru berhasil ditambahkan ke kurikulum.");
       }
 
       handleCancelEdit();
       fetchAllRealData();
-    } catch (err: any) {
-      setFormBanner("❌ Gagal menyimpan: " + err.message);
+    } catch (err: unknown) {
+      setFormBanner("❌ Gagal menyimpan: " + getErrorMessage(err));
     }
   };
 
-  const handleEditClick = (m: any) => {
+  const handleEditClick = (m: CurriculumRecord) => {
     setEditingModuleId(m.id);
     setNewModule({
       title: m.title || "",
@@ -533,7 +606,7 @@ const AdminDashboard = () => {
       isFree: m.isFree || false,
     });
     setFormBanner(
-      `Mode edit aktif untuk "${m.title}". Ubah data lalu klik Update Materi.`,
+      `Mode edit aktif untuk "${m.title || "Materi"}". Ubah data lalu klik Update Materi.`,
     );
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -554,7 +627,11 @@ const AdminDashboard = () => {
 
   const handleDeleteModule = async (id: string) => {
     if (window.confirm("Hapus materi ini secara permanen dari Kurikulum?")) {
-      await deleteDoc(doc(db, "curriculum", id));
+      const [firestoreDb, { doc, deleteDoc }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+      await deleteDoc(doc(firestoreDb, "curriculum", id));
       fetchAllRealData();
     }
   };
@@ -621,7 +698,7 @@ const AdminDashboard = () => {
             </button>
             <div className="h-6 w-px bg-slate-700 mx-1 hidden md:block"></div>
             <button
-              onClick={() => signOut(auth)}
+              onClick={handleSignOut}
               className="px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-full text-xs font-bold transition-all border border-red-500/20 flex items-center gap-2 group"
             >
               <LogOut

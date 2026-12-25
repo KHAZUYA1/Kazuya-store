@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { getDb } from '../../lib/firebase';
 import { uploadProductMedia } from '../../utils/storageUpload';
 import type { Product } from '../../types';
 import ReactQuill from 'react-quill-new';
@@ -43,7 +42,12 @@ const swalTopConfig = {
   },
 };
 
-const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
+const getErrorMessage = (err: unknown, fallback: string): string => {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+};
+
+const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps) => {
   const [loading, setLoading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
@@ -109,11 +113,11 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
     try {
       const url = await uploadProductMedia(file, 'covers');
       setFormData(prev => ({ ...prev, image: url }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       await Swal.fire({
         icon: 'error',
         title: 'Upload Foto Gagal',
-        text: err?.message || 'Tidak dapat mengunggah foto utama.',
+        text: getErrorMessage(err, 'Tidak dapat mengunggah foto utama.'),
         confirmButtonColor: '#ef4444',
         ...swalTopConfig,
       });
@@ -138,11 +142,11 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
         ...prev,
         images: [...(prev.images || []), ...uploadedUrls],
       }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       await Swal.fire({
         icon: 'error',
         title: 'Upload Galeri Gagal',
-        text: err?.message || 'Tidak dapat mengunggah foto galeri.',
+        text: getErrorMessage(err, 'Tidak dapat mengunggah foto galeri.'),
         confirmButtonColor: '#ef4444',
         ...swalTopConfig,
       });
@@ -160,11 +164,11 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
     try {
       const url = await uploadProductMedia(file, 'videos');
       setFormData(prev => ({ ...prev, videoUrl: url }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       await Swal.fire({
         icon: 'error',
         title: 'Upload Video Gagal',
-        text: err?.message || 'Tidak dapat mengunggah video produk.',
+        text: getErrorMessage(err, 'Tidak dapat mengunggah video produk.'),
         confirmButtonColor: '#ef4444',
         ...swalTopConfig,
       });
@@ -199,7 +203,13 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
       const cleanedDescription = formData.description
         ? formatProductDescription(formData.description)
         : '';
-      const productRef = doc(db, "products", product.id);
+
+      const [firestoreDb, { doc, updateDoc }] = await Promise.all([
+        getDb(),
+        import('firebase/firestore'),
+      ]);
+
+      const productRef = doc(firestoreDb, "products", product.id);
 
       await updateDoc(productRef, {
         name: formData.name,
@@ -210,7 +220,7 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
         images: formData.images || [],
         description: cleanedDescription,
         videoUrl: formData.videoUrl || "",
-        landingUrl: formData.landingUrl.trim() || "",
+        landingUrl: (formData.landingUrl || "").trim(),
         paymentLink: formData.paymentLink || "",
         isBestSeller: formData.isBestSeller || false,
         isVisible: formData.isVisible
