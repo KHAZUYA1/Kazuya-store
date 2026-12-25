@@ -2,7 +2,6 @@
 
 /* === SETUP TEMA & FONT === */
 @theme {
-  /* Nama Font harus sama persis dengan yang di Google Fonts */
   --font-sans: "Plus Jakarta Sans", sans-serif;
   --font-mono: "Fira Code", monospace;
   --font-brand: "Outfit", sans-serif;
@@ -18,7 +17,7 @@
   --color-river-700: #0e7490;
   --color-river-800: #155e75;
   --color-river-900: #0f172a;
-  --color-river-950: #020617;
+  --color-river-950: #06090f;
 
   /* Animasi */
   --animate-float: float 6s ease-in-out infinite;
@@ -37,31 +36,62 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer utilities {
+@layer base {
+  :root {
+    color-scheme: light;
+    --scrollbar-track: var(--color-river-50);
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --scrollbar-track: var(--color-river-950);
+  }
+
+  body {
+    @apply font-sans antialiased text-slate-900 dark:text-slate-100 bg-river-50 dark:bg-river-950;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-river-500);
+    border-radius: 4px;
+  }
+}
+
+@layer components {
   .brand-font {
     font-family: var(--font-brand);
   }
 
   .glass-panel {
-    @apply backdrop-blur-xl border transition-colors duration-500;
-    background: rgba(255, 255, 255, 0.7);
-    border-color: rgba(6, 182, 212, 0.2);
+    backdrop-filter: blur(12px);
+    border-width: 1px;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+    background: rgba(255, 255, 255, 0.82);
+    border-color: rgba(6, 182, 212, 0.22);
+    contain: paint;
   }
 
   .dark .glass-panel {
-    background: rgba(2, 6, 23, 0.7);
+    background: rgba(6, 9, 15, 0.78);
     border-color: rgba(6, 182, 212, 0.3);
-    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
   }
 
   .glass-nav {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(20px);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
   }
+
   .dark .glass-nav {
-    background: rgba(5, 5, 5, 0.8);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    background: rgba(6, 9, 15, 0.86);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   }
 
   .bg-grid-pattern {
@@ -80,26 +110,6 @@
 
   .glow-text {
     text-shadow: 0 0 25px rgba(6, 182, 212, 0.6);
-  }
-}
-
-@layer base {
-  ::-webkit-scrollbar {
-    width: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--color-river-50);
-  }
-  .dark ::-webkit-scrollbar-track {
-    background: var(--color-river-950);
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--color-river-500);
-    border-radius: 4px;
-  }
-
-  body {
-    @apply font-sans antialiased text-slate-900 dark:text-white bg-river-50 dark:bg-river-950;
   }
 }
 

@@ -1,9 +1,5 @@
 <!doctype html>
-<html
-  lang="id"
-  class="dark scroll-smooth"
-  style="background-color: #06090f; color-scheme: dark;"
->
+<html lang="id" class="dark scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -46,11 +42,15 @@
     <meta name="twitter:image" content="https://gerbangdigital.my.id/images/kaka.png" />
 
     <style>
-      html,
-      body,
-      #root {
+      html {
+        color-scheme: dark;
         background-color: #06090f;
-        color: #f1f5f9;
+      }
+      html:not(.dark) {
+        color-scheme: light;
+        background-color: #f8fafc;
+      }
+      body {
         min-height: 100%;
       }
     </style>
@@ -59,9 +59,8 @@
       (function () {
         try {
           var saved = localStorage.getItem("theme");
-          if (saved !== "light") {
-            document.documentElement.classList.add("dark");
-          }
+          var isLight = saved === "light";
+          document.documentElement.classList.toggle("dark", !isLight);
         } catch (e) {
           document.documentElement.classList.add("dark");
         }
@@ -84,7 +83,7 @@
     />
   </head>
   <body
-    class="bg-[#06090f] text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200"
+    class="bg-slate-50 text-slate-900 dark:bg-[#06090f] dark:text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200"
   >
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

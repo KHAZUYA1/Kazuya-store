@@ -227,6 +227,7 @@ function detectMobileLite(): boolean {
 const Hero = () => {
   const { currentLang } = useLanguage();
   const { isDark } = useTheme() as { isDark?: boolean };
+  const darkMode = isDark ?? true;
 
   const [heroData, setHeroData] = useState<HeroData | null>(null);
   const [spotlightIndex, setSpotlightIndex] = useState<number>(4);
@@ -607,14 +608,29 @@ const Hero = () => {
       <style>{`
         .font-artistic { font-family: 'Playfair Display', Georgia, serif; letter-spacing: -0.01em; }
         .font-clean { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-        .hero-card-text-crisp { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); }
+        .hero-card-text-crisp-dark { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); }
+        .hero-card-text-crisp-light { text-shadow: 0 1px 1px rgba(255, 255, 255, 0.9); }
         .hero-card-glass-active {
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 249, 255, 0.9) 60%, rgba(209, 250, 229, 0.9) 100%);
+          box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.8), 0 10px 24px rgba(15, 23, 42, 0.12);
+        }
+        .dark .hero-card-glass-active {
           background: linear-gradient(135deg, rgba(34, 211, 238, 0.28) 0%, rgba(6, 16, 26, 0.72) 60%, rgba(16, 185, 129, 0.26) 100%);
           box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.85), 0 10px 24px rgba(6, 182, 212, 0.25);
         }
         .hero-card-glass-idle {
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 249, 0.82) 100%);
+          box-shadow: 0 0 0 1px rgba(14, 116, 144, 0.28);
+        }
+        .dark .hero-card-glass-idle {
           background: linear-gradient(135deg, rgba(34, 211, 238, 0.14) 0%, rgba(6, 16, 26, 0.45) 100%);
           box-shadow: 0 0 0 1px rgba(103, 232, 249, 0.35);
+        }
+        .hero-stage-surface {
+          background: radial-gradient(circle at 50% 35%, rgba(6, 182, 212, 0.14) 0%, rgba(226, 232, 240, 0.65) 58%, rgba(248, 250, 252, 0.95) 100%);
+        }
+        .dark .hero-stage-surface {
+          background: radial-gradient(circle at 50% 35%, rgba(6, 182, 212, 0.16) 0%, rgba(6, 9, 15, 0.65) 62%, rgba(6, 9, 15, 1) 100%);
         }
         .hero-below-fold {
           content-visibility: auto;
@@ -624,11 +640,11 @@ const Hero = () => {
 
       <section
         id="top"
-        className="font-clean relative w-full max-w-full min-h-screen bg-[#06090f] text-white overflow-x-clip"
+        className="font-clean relative w-full max-w-full min-h-screen bg-slate-50 text-slate-900 dark:bg-[#06090f] dark:text-white overflow-x-clip transition-colors duration-300"
       >
         {!isMobileLite && (
           <div className="hidden sm:block absolute inset-0 pointer-events-none overflow-hidden">
-            <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[480px] bg-gradient-to-b from-cyan-500/18 via-emerald-500/10 to-transparent blur-[90px]" />
+            <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[480px] bg-gradient-to-b from-cyan-500/15 via-emerald-500/10 to-transparent blur-[90px]" />
           </div>
         )}
 
@@ -639,7 +655,7 @@ const Hero = () => {
               <button
                 type="button"
                 onClick={() => setIsOrbitPaused((p) => !p)}
-                className="px-2.5 py-1 rounded-full bg-white/5 text-emerald-300 hover:bg-white/10 transition"
+                className="px-2.5 py-1 rounded-full bg-slate-900/5 text-emerald-700 hover:bg-slate-900/10 dark:bg-white/5 dark:text-emerald-300 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 transition"
               >
                 {isOrbitPaused ? "▶ Lanjut Orbit" : "⏸ Jeda Orbit"}
               </button>
@@ -649,7 +665,7 @@ const Hero = () => {
               onMouseEnter={() => setIsOrbitPaused(true)}
               onMouseLeave={() => setIsOrbitPaused(false)}
               style={isMobileLite ? undefined : { perspective: "1450px" }}
-              className="relative w-full max-w-[100vw] h-[550px] sm:h-[710px] flex items-end justify-center select-none overflow-hidden"
+              className="hero-stage-surface relative w-full max-w-[100vw] h-[550px] sm:h-[710px] flex items-end justify-center select-none overflow-hidden rounded-none sm:rounded-3xl border-y sm:border border-slate-200/80 dark:border-white/10"
             >
               {!portraitFailed ? (
                 <img
@@ -664,7 +680,7 @@ const Hero = () => {
                   }`}
                 />
               ) : (
-                <div className="relative z-20 mb-24 px-5 py-3 rounded-2xl bg-cyan-500/10 text-cyan-200 text-xs font-mono">
+                <div className="relative z-20 mb-24 px-5 py-3 rounded-2xl bg-cyan-500/10 text-cyan-800 dark:text-cyan-200 text-xs font-mono">
                   Simpan foto di public/images/kaka.webp
                 </div>
               )}
@@ -712,7 +728,7 @@ const Hero = () => {
                       transformStyle: isMobileLite ? undefined : "preserve-3d",
                       willChange: "transform",
                       zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
-                      opacity: isSpotlight ? 1 : depth > 0.5 ? 0.3 : 0.58,
+                      opacity: isSpotlight ? 1 : depth > 0.5 ? 0.45 : 0.72,
                       backfaceVisibility: "hidden",
                     }}
                     className={`group absolute text-left ${
@@ -722,20 +738,28 @@ const Hero = () => {
                     <div
                       className={`relative rounded-xl overflow-hidden border bg-gradient-to-br ${node.accent} ${
                         isSpotlight
-                          ? "p-2.5 border-emerald-300/95 hero-card-glass-active"
-                          : "p-2 border-cyan-300/50 hero-card-glass-idle"
+                          ? "p-2.5 border-emerald-500/80 dark:border-emerald-300/95 hero-card-glass-active"
+                          : "p-2 border-cyan-600/35 dark:border-cyan-300/50 hero-card-glass-idle"
                       }`}
                     >
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-950/75 text-cyan-200">
+                        <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-cyan-200 dark:bg-slate-950/75">
                           {node.code}
                         </span>
                       </div>
-                      <div className="hero-card-text-crisp font-artistic italic font-bold text-white text-xs sm:text-sm leading-tight">
+                      <div
+                        className={`font-artistic italic font-bold text-slate-900 dark:text-white text-xs sm:text-sm leading-tight ${
+                          darkMode ? "hero-card-text-crisp-dark" : "hero-card-text-crisp-light"
+                        }`}
+                      >
                         {isEn ? node.labelEn : node.labelId}
                       </div>
                       {isSpotlight && (
-                        <p className="hero-card-text-crisp text-[10px] font-semibold text-white mt-0.5">
+                        <p
+                          className={`text-[10px] font-semibold text-slate-700 dark:text-white mt-0.5 ${
+                            darkMode ? "hero-card-text-crisp-dark" : "hero-card-text-crisp-light"
+                          }`}
+                        >
                           {isEn ? node.descEn : node.descId}
                         </p>
                       )}
@@ -745,12 +769,12 @@ const Hero = () => {
               })}
 
               <div className="absolute inset-x-0 bottom-2 z-50 px-3 sm:px-6">
-                <div className="max-w-3xl mx-auto rounded-2xl bg-slate-950/92 px-3 py-2.5 flex items-center justify-between gap-2.5 border border-white/15 min-w-0">
+                <div className="max-w-3xl mx-auto rounded-2xl bg-white/95 dark:bg-slate-950/92 px-3 py-2.5 flex items-center justify-between gap-2.5 border border-slate-200 dark:border-white/15 shadow-lg min-w-0">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-extrabold text-emerald-300 truncate">
+                    <div className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 truncate">
                       {activeNode.code} · {isEn ? activeNode.labelEn : activeNode.labelId}
                     </div>
-                    <p className="text-[11px] sm:text-xs text-white truncate">
+                    <p className="text-[11px] sm:text-xs text-slate-800 dark:text-white truncate">
                       {isEn ? activeNode.descEn : activeNode.descId}
                     </p>
                   </div>
@@ -768,28 +792,34 @@ const Hero = () => {
 
           {/* BAGIAN 1B: HEADLINE, COPYWRITING & CTA */}
           <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 space-y-5 text-center min-w-0">
-            <div className="inline-flex max-w-full items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-              <span className="text-[11px] font-bold text-emerald-300 truncate">
+            <div className="inline-flex max-w-full items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 dark:bg-emerald-500/10 border border-emerald-500/25 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
+              <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 truncate">
                 {t.badge}
               </span>
             </div>
 
-            <h1 className="max-w-full break-words text-[clamp(1.4rem,6.4vw,3rem)] font-black text-white leading-[1.18]">
+            <h1 className="max-w-full break-words text-[clamp(1.4rem,6.4vw,3rem)] font-black text-slate-900 dark:text-white leading-[1.18]">
               {t.title1}{" "}
-              <span className="font-artistic italic font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400 pr-1">
+              <span className="font-artistic italic font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-600 to-emerald-600 dark:from-cyan-400 dark:to-emerald-400 pr-1">
                 {text}
               </span>
             </h1>
 
-            <p className="text-slate-300 text-xs sm:text-base max-w-2xl mx-auto leading-relaxed">
+            <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-base max-w-2xl mx-auto leading-relaxed">
               {t.subtitle}
             </p>
 
-            <div className="flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-slate-200">
-              <span className="px-3 py-1.5 rounded-full bg-white/[0.04]">✓ {t.point1}</span>
-              <span className="px-3 py-1.5 rounded-full bg-white/[0.04]">✓ {t.point2}</span>
-              <span className="px-3 py-1.5 rounded-full bg-white/[0.04]">✓ {t.point3}</span>
+            <div className="flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+              <span className="px-3 py-1.5 rounded-full bg-white/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10">
+                ✓ {t.point1}
+              </span>
+              <span className="px-3 py-1.5 rounded-full bg-white/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10">
+                ✓ {t.point2}
+              </span>
+              <span className="px-3 py-1.5 rounded-full bg-white/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10">
+                ✓ {t.point3}
+              </span>
             </div>
 
             <div className="pt-1 flex flex-col sm:flex-row gap-3 justify-center w-full">
@@ -805,7 +835,7 @@ const Hero = () => {
                 onClick={() =>
                   scrollRef.current?.scrollIntoView({ behavior: isMobileLite ? "auto" : "smooth" })
                 }
-                className="w-full sm:w-auto px-6 py-3.5 bg-white/[0.04] text-white font-bold rounded-2xl text-xs sm:text-sm"
+                className="w-full sm:w-auto px-6 py-3.5 bg-white/90 dark:bg-white/[0.04] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 font-bold rounded-2xl text-xs sm:text-sm"
               >
                 {t.galleryTitle} ↓
               </button>
@@ -823,10 +853,10 @@ const Hero = () => {
                       setIsVideoModalOpen(true);
                     }
                   }}
-                  className="w-full overflow-hidden rounded-2xl bg-white/[0.04] border border-cyan-500/20 p-2.5 flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+                  className="w-full overflow-hidden rounded-2xl bg-white/90 dark:bg-white/[0.04] border border-cyan-500/30 dark:border-cyan-500/20 p-2.5 flex items-center gap-2.5 text-left cursor-pointer min-w-0"
                 >
                   <div
-                    className={`relative overflow-hidden rounded-xl bg-black shrink-0 flex items-center justify-center ${
+                    className={`relative overflow-hidden rounded-xl bg-slate-900 shrink-0 flex items-center justify-center ${
                       isPortrait ? "w-12 h-16" : "w-20 sm:w-28 aspect-video"
                     }`}
                   >
@@ -852,16 +882,16 @@ const Hero = () => {
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-mono uppercase text-cyan-400 truncate">
+                    <div className="text-[10px] font-mono uppercase text-cyan-700 dark:text-cyan-400 truncate">
                       {t.videoTag}
                     </div>
-                    <div className="text-xs font-bold text-white truncate">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                       {isEn
                         ? "Watch workflow & validation overview"
                         : "Ringkasan alur validasi & blueprint"}
                     </div>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-[10px] sm:text-[11px] font-bold">
+                  <span className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold">
                     Putar ⤢
                   </span>
                 </div>
@@ -872,10 +902,10 @@ const Hero = () => {
           {/* BAGIAN 1C: ALUR 6 LANGKAH */}
           <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-4 min-w-0 hero-below-fold">
             <div className="text-center sm:text-left">
-              <span className="text-emerald-400 font-bold tracking-widest text-[10px] uppercase block">
+              <span className="text-emerald-700 dark:text-emerald-400 font-bold tracking-widest text-[10px] uppercase block">
                 {t.flowEyebrow}
               </span>
-              <h2 className="font-artistic text-white font-bold text-xl sm:text-3xl mt-0.5">
+              <h2 className="font-artistic text-slate-900 dark:text-white font-bold text-xl sm:text-3xl mt-0.5">
                 {t.flowTitle}
               </h2>
             </div>
@@ -883,14 +913,18 @@ const Hero = () => {
               {flowSteps.map((item) => (
                 <div
                   key={item.step}
-                  className="rounded-2xl bg-white/[0.03] p-3.5 flex items-start gap-3"
+                  className="rounded-2xl bg-white/90 dark:bg-white/[0.03] border border-slate-200/90 dark:border-white/10 p-3.5 flex items-start gap-3"
                 >
                   <span className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 shrink-0">
                     {item.step}
                   </span>
                   <div>
-                    <div className="font-bold text-xs sm:text-sm text-white">{item.title}</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">{item.desc}</div>
+                    <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      {item.title}
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                      {item.desc}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -906,12 +940,12 @@ const Hero = () => {
             {showPricing && (
               <Suspense
                 fallback={
-                  <div className="py-10 text-center text-xs text-slate-400">
+                  <div className="py-10 text-center text-xs text-slate-600 dark:text-slate-400">
                     Memuat paket...
                   </div>
                 }
               >
-                <GerbangDigitalComplete isDarkMode={isDark ?? true} lang={currentLang} />
+                <GerbangDigitalComplete isDarkMode={darkMode} lang={currentLang} />
               </Suspense>
             )}
           </div>
@@ -920,14 +954,16 @@ const Hero = () => {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-5 pt-2 min-w-0 hero-below-fold">
             <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-2">
               <div>
-                <span className="text-cyan-400 font-bold tracking-widest text-[10px] uppercase block">
+                <span className="text-cyan-700 dark:text-cyan-400 font-bold tracking-widest text-[10px] uppercase block">
                   {t.gallerySubtitle}
                 </span>
-                <h3 className="font-artistic text-white font-bold text-2xl sm:text-3xl">
+                <h3 className="font-artistic text-slate-900 dark:text-white font-bold text-2xl sm:text-3xl">
                   {t.galleryTitle}
                 </h3>
               </div>
-              <span className="hidden sm:inline text-slate-400 text-xs">{t.galleryHint}</span>
+              <span className="hidden sm:inline text-slate-600 dark:text-slate-400 text-xs">
+                {t.galleryHint}
+              </span>
             </div>
 
             <div
@@ -940,7 +976,7 @@ const Hero = () => {
                 <div
                   key={index}
                   onClick={() => setActiveIndex(index)}
-                  className={`snap-center shrink-0 w-[82vw] sm:w-[340px] md:w-[390px] aspect-video rounded-2xl overflow-hidden relative group ${
+                  className={`snap-center shrink-0 w-[82vw] sm:w-[340px] md:w-[390px] aspect-video rounded-2xl overflow-hidden relative group border border-slate-200 dark:border-white/10 ${
                     activeIndex === index ? "ring-2 ring-emerald-500" : "opacity-95"
                   }`}
                 >
@@ -979,19 +1015,19 @@ const Hero = () => {
       {/* STICKY BOTTOM CTA BAR */}
       {showStickyCta && !isNearPricing && !isLightboxOpen && !isVideoModalOpen && (
         <div className="fixed inset-x-0 bottom-0 z-40 px-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none">
-          <div className="pointer-events-auto max-w-4xl mx-auto rounded-2xl bg-[#06090f]/95 backdrop-blur-md border border-emerald-400/35 shadow-[0_10px_30px_rgba(0,0,0,0.65)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="pointer-events-auto max-w-4xl mx-auto rounded-2xl bg-white/95 dark:bg-[#06090f]/95 backdrop-blur-md border border-emerald-500/40 dark:border-emerald-400/35 shadow-[0_10px_30px_rgba(15,23,42,0.18)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.65)] px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
                 <span className="truncate">
                   {isEn ? "Starter Plan" : "Paket Starter"}
                 </span>
               </div>
               <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-sm sm:text-base font-black text-white whitespace-nowrap">
+                <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap">
                   Rp 149.000
                 </span>
-                <span className="text-[11px] text-slate-300 truncate hidden sm:inline">
+                <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate hidden sm:inline">
                   {isEn
                     ? "Lowest tier • Direct package selection"
                     : "Harga termurah • Langsung pilih paket"}
