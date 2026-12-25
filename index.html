@@ -68,7 +68,14 @@
       })();
     </script>
 
-    <link rel="preload" as="image" href="/images/kaka.png" fetchpriority="high" />
+    <!-- Preload aset hero aktif (WebP) agar tidak memicu warning unused preload -->
+    <link
+      rel="preload"
+      as="image"
+      href="/images/kaka.webp"
+      type="image/webp"
+      fetchpriority="high"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

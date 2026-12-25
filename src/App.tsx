@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -16,19 +16,23 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-// Komponen Utama Halaman Depan
+// Komponen Utama Above-the-Fold
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
-import ProductList from "./components/ProductList";
-import Footer from "./components/Footer";
-import WhatsAppButton from "./components/WhatsAppButton";
-import CustomCursor from "./components/CustomCursor";
 import ScrollProgress from "./components/ScrollProgress";
 import TrustedStats from "./components/TrustedStats";
-import FomoNotification from "./components/FomoNotification";
-import Testimonials from "./components/Testimonials";
-import FAQ from "./components/FAQ";
 import ScrollToTop from "./components/ScrollToTop";
+
+// Komponen Interaktif / Floating (di-lazy agar tidak menahan initial bundle)
+const WhatsAppButton = lazy(() => import("./components/WhatsAppButton"));
+const FomoNotification = lazy(() => import("./components/FomoNotification"));
+const CustomCursor = lazy(() => import("./components/CustomCursor"));
+
+// Komponen Below-the-Fold Halaman Depan
+const ProductList = lazy(() => import("./components/ProductList"));
+const Testimonials = lazy(() => import("./components/Testimonials"));
+const FAQ = lazy(() => import("./components/FAQ"));
+const Footer = lazy(() => import("./components/Footer"));
 
 // Lazy Load Halaman Sekunder & Portal
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
@@ -45,9 +49,61 @@ const CORE_PILLARS = [
   { label: "Garansi 100%", note: "transparan" },
 ];
 
+class SectionErrorBoundary extends React.Component<
+  { children: React.ReactNode; label: string },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode; label: string }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error(`[SectionErrorBoundary:${this.props.label}]`, error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="max-w-6xl mx-auto px-4 py-8 text-center">
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 inline-flex flex-col sm:flex-row items-center gap-3">
+            <span>Bagian {this.props.label} gagal dimuat.</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold"
+            >
+              Muat Ulang
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const PageLoader = () => (
   <div className="min-h-screen flex items-center justify-center bg-slate-950">
     <div className="w-12 h-12 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
+const SectionFallback = ({
+  heightClass = "h-48",
+  label = "bagian",
+}: {
+  heightClass?: string;
+  label?: string;
+}) => (
+  <div
+    className={`${heightClass} max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-center text-xs text-slate-400`}
+  >
+    Memuat {label}...
   </div>
 );
 
@@ -55,6 +111,7 @@ const PageLoader = () => (
 const FloatingElements = () => {
   const { user } = useAuth();
   const location = useLocation();
+  const [enableExtras, setEnableExtras] = useState(false);
 
   const isHidden =
     Boolean(user) ||
@@ -63,14 +120,22 @@ const FloatingElements = () => {
     location.pathname.startsWith("/login") ||
     location.pathname.startsWith("/register");
 
+  useEffect(() => {
+    if (isHidden) return;
+    const timer = window.setTimeout(() => setEnableExtras(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [isHidden]);
+
   if (isHidden) return null;
 
   return (
-    <>
-      <FomoNotification />
-      <ScrollToTop />
-      <WhatsAppButton />
-    </>
+    <SectionErrorBoundary label="Elemen Melayang">
+      <Suspense fallback={null}>
+        {enableExtras && <FomoNotification />}
+        <ScrollToTop />
+        <WhatsAppButton />
+      </Suspense>
+    </SectionErrorBoundary>
   );
 };
 
@@ -87,6 +152,7 @@ const UserFloatingNavigation = () => {
     return (
       <div className="fixed bottom-10 left-8 z-[80] flex flex-col-reverse gap-4 items-center">
         <button
+          type="button"
           onClick={logoutAdmin}
           title="Logout Admin"
           className="w-12 h-12 bg-slate-800/80 backdrop-blur-md rounded-full flex items-center justify-center text-red-400 border border-red-500/30 shadow-lg hover:bg-red-600 hover:text-white transition-all duration-300"
@@ -107,6 +173,7 @@ const UserFloatingNavigation = () => {
   return (
     <div className="fixed bottom-10 right-8 z-[80] flex flex-col gap-4 items-center">
       <button
+        type="button"
         onClick={logoutAdmin}
         className="flex items-center gap-2 px-5 py-3 bg-red-500/10 backdrop-blur-md border border-red-500/20 text-red-400 rounded-full font-bold text-xs shadow-xl hover:bg-red-500 hover:text-white transition-all duration-300 group"
       >
@@ -185,15 +252,26 @@ const BlueprintBridgeStrip = () => {
 };
 
 const HomeContent = () => {
+  const [showCursor, setShowCursor] = useState(false);
+
+  useEffect(() => {
+    const isDesktopPointer =
+      window.matchMedia?.("(pointer: fine)").matches && window.innerWidth >= 1024;
+    if (isDesktopPointer) setShowCursor(true);
+  }, []);
+
   return (
     <>
-      <CustomCursor />
+      {showCursor && (
+        <Suspense fallback={null}>
+          <CustomCursor />
+        </Suspense>
+      )}
       <ScrollProgress />
       <div id="top" />
 
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20" />
-        <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-transparent to-white dark:to-[#030303]" />
+        <div className="w-full h-full bg-gradient-to-b from-transparent to-white dark:to-[#030303]" />
       </div>
 
       <div className="relative z-10 min-h-screen text-slate-900 dark:text-white transition-colors duration-500 font-sans">
@@ -212,24 +290,38 @@ const HomeContent = () => {
 
         {/* 4. Bukti & Skenario Penerapan */}
         <div id="testimonials" className="scroll-mt-24">
-          <Testimonials />
+          <SectionErrorBoundary label="Testimoni">
+            <Suspense fallback={<SectionFallback heightClass="h-44" label="testimoni" />}>
+              <Testimonials />
+            </Suspense>
+          </SectionErrorBoundary>
         </div>
 
         {/* 5. Paket Penawaran, Fase Belajar & Checkout */}
         <div id="penawaran" className="scroll-mt-24">
-          <div id="catalog" className="scroll-mt-24">
-            <ProductList />
-          </div>
+          <SectionErrorBoundary label="Katalog Produk">
+            <Suspense fallback={<SectionFallback heightClass="h-72" label="katalog produk" />}>
+              <ProductList />
+            </Suspense>
+          </SectionErrorBoundary>
         </div>
 
         {/* 6. Pertanyaan Umum & Garansi */}
         <div id="faq" className="scroll-mt-24">
-          <FAQ />
+          <SectionErrorBoundary label="FAQ">
+            <Suspense fallback={<SectionFallback heightClass="h-48" label="FAQ" />}>
+              <FAQ />
+            </Suspense>
+          </SectionErrorBoundary>
         </div>
 
         {/* 7. Footer & Kontak */}
         <div id="contact" className="scroll-mt-24">
-          <Footer />
+          <SectionErrorBoundary label="Footer">
+            <Suspense fallback={<SectionFallback heightClass="h-36" label="footer" />}>
+              <Footer />
+            </Suspense>
+          </SectionErrorBoundary>
         </div>
 
         <FloatingElements />
@@ -245,16 +337,18 @@ function App() {
       <LanguageProvider>
         <ThemeProvider>
           <Router>
-            <Suspense fallback={<PageLoader />}>
-              <Routes>
-                <Route path="/" element={<HomeContent />} />
-                <Route path="/kazuya01" element={<AdminDashboard />} />
-                <Route path="/member" element={<MemberArea />} />
-                <Route path="/member-area" element={<MemberArea />} />
-                <Route path="/login" element={<MemberLogin />} />
-                <Route path="/register" element={<Register />} />
-              </Routes>
-            </Suspense>
+            <SectionErrorBoundary label="Aplikasi">
+              <Suspense fallback={<PageLoader />}>
+                <Routes>
+                  <Route path="/" element={<HomeContent />} />
+                  <Route path="/kazuya01" element={<AdminDashboard />} />
+                  <Route path="/member" element={<MemberArea />} />
+                  <Route path="/member-area" element={<MemberArea />} />
+                  <Route path="/login" element={<MemberLogin />} />
+                  <Route path="/register" element={<Register />} />
+                </Routes>
+              </Suspense>
+            </SectionErrorBoundary>
           </Router>
         </ThemeProvider>
       </LanguageProvider>

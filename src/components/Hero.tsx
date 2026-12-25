@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
-import { db } from "../lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { fetchHeroSectionsDoc } from "../lib/firebase";
 
 const GerbangDigitalComplete = lazy(() => import("./GerbangDigitalComplete"));
 
@@ -430,10 +429,10 @@ const Hero = () => {
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
-      getDoc(doc(db, "content", "hero_sections"))
-        .then((docSnap) => {
-          if (!active || !docSnap.exists()) return;
-          const data = docSnap.data() as HeroData;
+      fetchHeroSectionsDoc()
+        .then((raw) => {
+          if (!active || !raw) return;
+          const data = raw as unknown as HeroData;
           setHeroData(data);
           const remoteUrl = (data.heroImageUrl || data.heroPortraitUrl || "").trim();
           if (remoteUrl && portraitStageRef.current === "primary") {
@@ -442,7 +441,7 @@ const Hero = () => {
           }
         })
         .catch(() => {});
-    }, isMobileLite ? 500 : 120);
+    }, isMobileLite ? 800 : 250);
 
     return () => {
       active = false;
@@ -475,7 +474,7 @@ const Hero = () => {
     let elapsed = 0;
     let spotlightTimer = 0;
     const holdDuration = 3.1;
-    const minFrameMs = isMobileLite ? 45 : 0; // ~22fps di mobile lite, full 60fps di desktop
+    const minFrameMs = isMobileLite ? 45 : 0;
 
     const tick = (now: number) => {
       const dtSinceRender = now - lastRender;

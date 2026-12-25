@@ -1,11 +1,34 @@
 import Swal from "sweetalert2";
 import Quill from "quill";
 import "quill/dist/quill.snow.css";
-import { addDoc, deleteDoc, updateDoc, doc } from "firebase/firestore";
-import { productsCollection, db } from "../lib/firebase";
+import { getDb } from "../lib/firebase";
 
 const AMP = String.fromCharCode(38);
 const QUOTE = String.fromCharCode(34);
+
+interface QuillContainerElement extends HTMLElement {
+  _quill?: Quill;
+}
+
+interface ProductFormInput {
+  id?: string;
+  name?: string;
+  price?: number;
+  category?: string;
+  image?: string;
+  subtitle?: string;
+  videoUrl?: string;
+  paymentLink?: string;
+  description?: string;
+  isVisible?: boolean;
+  isBestSeller?: boolean;
+}
+
+interface TranslationDictionary {
+  addProductTitle?: string;
+  successTitle?: string;
+  successAddMsg?: string;
+}
 
 // --- HELPER: Pilihan Kategori Lengkap ---
 const getCategoryOptions = (selected: string = "") => {
@@ -51,6 +74,11 @@ const escapeAttr = (val: string = "") =>
     .split(">")
     .join(`${AMP}gt;`);
 
+const getErrorMessage = (error: unknown): string => {
+  if (error instanceof Error && error.message) return error.message;
+  return "Terjadi kesalahan pada Firestore.";
+};
+
 // --- CSS KHUSUS UNTUK MODAL ---
 const swalStyles = `
   <style>
@@ -69,7 +97,10 @@ const swalStyles = `
 `;
 
 // --- FUNGSI 1: TAMBAH MODUL / PRODUK ---
-export const handleAddProduct = async (t: any, onSuccess: () => void) => {
+export const handleAddProduct = async (
+  t: TranslationDictionary | null | undefined,
+  onSuccess: () => void,
+) => {
   const titleText = t?.addProductTitle || "Tambah Modul / Paket Blueprint";
   const successTitle = t?.successTitle || "Sukses";
   const successAddMsg = t?.successAddMsg || "Modul berhasil ditambahkan";
@@ -124,9 +155,10 @@ export const handleAddProduct = async (t: any, onSuccess: () => void) => {
       </div>
     `,
     didOpen: () => {
-      const container = document.getElementById("editor-container");
+      const container = document.getElementById(
+        "editor-container",
+      ) as QuillContainerElement | null;
       if (container) {
-        // @ts-ignore
         container._quill = new Quill(container, {
           theme: "snow",
           placeholder:
@@ -141,13 +173,14 @@ export const handleAddProduct = async (t: any, onSuccess: () => void) => {
       }
     },
     preConfirm: () => {
-      const container = document.getElementById("editor-container") as any;
-      const description =
-        container && container._quill ? container._quill.root.innerHTML : "";
+      const container = document.getElementById(
+        "editor-container",
+      ) as QuillContainerElement | null;
+      const description = container?._quill ? container._quill.root.innerHTML : "";
       return {
         name: (document.getElementById("prod-name") as HTMLInputElement).value,
         price: Number(
-          (document.getElementById("prod-price") as HTMLInputElement).value
+          (document.getElementById("prod-price") as HTMLInputElement).value,
         ),
         category: (document.getElementById("prod-cat") as HTMLSelectElement)
           .value,
@@ -168,20 +201,29 @@ export const handleAddProduct = async (t: any, onSuccess: () => void) => {
 
   if (formValues) {
     try {
-      await addDoc(productsCollection, formValues);
+      const [firestoreDb, { collection, addDoc }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+      await addDoc(collection(firestoreDb, "products"), formValues);
       onSuccess();
-      Swal.fire(successTitle, successAddMsg, "success");
-    } catch (e: any) {
-      Swal.fire("Error", e.message, "error");
+      await Swal.fire(successTitle, successAddMsg, "success");
+    } catch (error: unknown) {
+      await Swal.fire("Error", getErrorMessage(error), "error");
     }
   }
 };
 
 // --- FUNGSI 2: EDIT MODUL / PRODUK ---
 export const handleEditProduct = async (
-  product: any,
-  onSuccess: () => void
+  product: ProductFormInput,
+  onSuccess: () => void,
 ) => {
+  if (!product.id) {
+    await Swal.fire("Error", "ID modul tidak ditemukan.", "error");
+    return;
+  }
+
   const { value: formValues } = await Swal.fire({
     title: "Edit Modul / Paket",
     width: "800px",
@@ -194,13 +236,13 @@ export const handleEditProduct = async (
         <div class="swal-col">
           <label class="swal-label">Nama Modul / Paket</label>
           <input id="edit-name" class="swal-input-custom" value="${escapeAttr(
-            product.name
+            product.name || "",
           )}">
         </div>
         <div class="swal-col">
           <label class="swal-label">URL Gambar</label>
           <input id="edit-img" class="swal-input-custom" value="${escapeAttr(
-            product.image
+            product.image || "",
           )}">
         </div>
       </div>
@@ -208,13 +250,13 @@ export const handleEditProduct = async (
         <div class="swal-col">
           <label class="swal-label">Harga (Rp)</label>
           <input id="edit-price" type="number" class="swal-input-custom" value="${escapeAttr(
-            String(product.price ?? 0)
+            String(product.price ?? 0),
           )}">
         </div>
         <div class="swal-col">
           <label class="swal-label">Kategori</label>
           <select id="edit-cat" class="swal-input-custom">${getCategoryOptions(
-            product.category
+            product.category || "",
           )}</select>
         </div>
       </div>
@@ -222,7 +264,7 @@ export const handleEditProduct = async (
         <div class="swal-col">
           <label class="swal-label">Ringkasan / Subtitle</label>
           <input id="edit-subtitle" class="swal-input-custom" value="${escapeAttr(
-            product.subtitle || ""
+            product.subtitle || "",
           )}">
         </div>
       </div>
@@ -230,13 +272,13 @@ export const handleEditProduct = async (
         <div class="swal-col">
           <label class="swal-label" style="color: #facc15;">Link Video Preview / Materi</label>
           <input id="edit-video" class="swal-input-custom" value="${escapeAttr(
-            product.videoUrl || ""
+            product.videoUrl || "",
           )}">
         </div>
         <div class="swal-col">
           <label class="swal-label" style="color: #34d399;">Link Checkout / Akses</label>
           <input id="edit-link" class="swal-input-custom" value="${escapeAttr(
-            product.paymentLink || ""
+            product.paymentLink || "",
           )}">
         </div>
       </div>
@@ -258,9 +300,10 @@ export const handleEditProduct = async (
       </div>
     `,
     didOpen: () => {
-      const container = document.getElementById("edit-editor");
+      const container = document.getElementById(
+        "edit-editor",
+      ) as QuillContainerElement | null;
       if (container) {
-        // @ts-ignore
         const quill = new Quill(container, {
           theme: "snow",
           modules: {
@@ -271,18 +314,18 @@ export const handleEditProduct = async (
           },
         });
         quill.root.innerHTML = product.description || "";
-        // @ts-ignore
         container._quill = quill;
       }
     },
     preConfirm: () => {
-      const container = document.getElementById("edit-editor") as any;
-      const description =
-        container && container._quill ? container._quill.root.innerHTML : "";
+      const container = document.getElementById(
+        "edit-editor",
+      ) as QuillContainerElement | null;
+      const description = container?._quill ? container._quill.root.innerHTML : "";
       return {
         name: (document.getElementById("edit-name") as HTMLInputElement).value,
         price: Number(
-          (document.getElementById("edit-price") as HTMLInputElement).value
+          (document.getElementById("edit-price") as HTMLInputElement).value,
         ),
         category: (document.getElementById("edit-cat") as HTMLSelectElement)
           .value,
@@ -303,9 +346,17 @@ export const handleEditProduct = async (
   });
 
   if (formValues) {
-    await updateDoc(doc(db, "products", product.id), formValues);
-    onSuccess();
-    Swal.fire("Diperbarui!", "Data modul berhasil diubah", "success");
+    try {
+      const [firestoreDb, { doc, updateDoc }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+      await updateDoc(doc(firestoreDb, "products", product.id), formValues);
+      onSuccess();
+      await Swal.fire("Diperbarui!", "Data modul berhasil diubah", "success");
+    } catch (error: unknown) {
+      await Swal.fire("Error", getErrorMessage(error), "error");
+    }
   }
 };
 
@@ -321,8 +372,16 @@ export const handleDeleteProduct = async (id: string, onSuccess: () => void) => 
   });
 
   if (res.isConfirmed) {
-    await deleteDoc(doc(db, "products", id));
-    onSuccess();
-    Swal.fire("Dihapus!", "Modul telah dihapus.", "success");
+    try {
+      const [firestoreDb, { doc, deleteDoc }] = await Promise.all([
+        getDb(),
+        import("firebase/firestore"),
+      ]);
+      await deleteDoc(doc(firestoreDb, "products", id));
+      onSuccess();
+      await Swal.fire("Dihapus!", "Modul telah dihapus.", "success");
+    } catch (error: unknown) {
+      await Swal.fire("Error", getErrorMessage(error), "error");
+    }
   }
 };

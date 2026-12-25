@@ -1,5 +1,4 @@
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { storage } from '../lib/firebase';
+import { getStorageInstance } from '../lib/firebase';
 
 const MAX_IMAGE_DIMENSION = 1200;
 const IMAGE_QUALITY = 0.82;
@@ -97,12 +96,21 @@ export async function uploadProductMedia(
       : file.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'jpg');
 
   const filePath = `products/${folder}/${Date.now()}-${safeBaseName}.${ext}`;
+
+  const [storage, { ref, uploadBytes, getDownloadURL }] = await Promise.all([
+    getStorageInstance(),
+    import('firebase/storage'),
+  ]);
+
   const storageRef = ref(storage, filePath);
+  const contentType =
+    isVideo
+      ? file.type || 'video/mp4'
+      : payload instanceof File
+        ? file.type
+        : 'image/jpeg';
 
-  const snapshot = await uploadBytes(storageRef, payload, {
-    contentType: payload instanceof File ? file.type : 'image/jpeg',
-  });
-
+  const snapshot = await uploadBytes(storageRef, payload, { contentType });
   return getDownloadURL(snapshot.ref);
 }
 
@@ -130,11 +138,19 @@ export async function uploadBrandLogo(file: File): Promise<string> {
       : file.name.split('.').pop()?.toLowerCase() || 'png';
 
   const filePath = `branding/logos/${Date.now()}-${safeBaseName}.${ext}`;
+
+  const [storage, { ref, uploadBytes, getDownloadURL }] = await Promise.all([
+    getStorageInstance(),
+    import('firebase/storage'),
+  ]);
+
   const storageRef = ref(storage, filePath);
+  const contentType = isSvgOrGif
+    ? file.type
+    : payload instanceof File
+      ? file.type
+      : 'image/jpeg';
 
-  const snapshot = await uploadBytes(storageRef, payload, {
-    contentType: payload instanceof File ? file.type : 'image/jpeg',
-  });
-
+  const snapshot = await uploadBytes(storageRef, payload, { contentType });
   return getDownloadURL(snapshot.ref);
 }

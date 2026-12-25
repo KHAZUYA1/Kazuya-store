@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { getDocs, query, orderBy, limit } from "firebase/firestore";
-import { productsCollection } from "../lib/firebase";
+import { getDb } from "../lib/firebase";
 import type { Product } from "../types";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -121,7 +120,7 @@ export const formatProductDescription = (rawText?: string): string => {
   return fixBrokenWords(base).trim();
 };
 
-const getCategoryLabel = (cat: string, t: any) => {
+const getCategoryLabel = (cat: string, t: (key: string) => string) => {
   if (!cat) return t("catOther") || "Modul & Blueprint";
 
   const safeCat = cat.toLowerCase().trim();
@@ -157,6 +156,15 @@ const getCategoryLabel = (cat: string, t: any) => {
   return t(key) || cat;
 };
 
+interface ProductCardContentProps {
+  p: Product;
+  isAdmin: boolean;
+  t: (key: string) => string;
+  onEdit: (p: Product) => void;
+  onDelete: (id: string) => void;
+  isDesktop: boolean;
+}
+
 const ProductCardContent = ({
   p,
   isAdmin,
@@ -164,12 +172,12 @@ const ProductCardContent = ({
   onEdit,
   onDelete,
   isDesktop,
-}: any) => {
+}: ProductCardContentProps) => {
   const cardStyle = isDesktop
     ? "bg-white dark:bg-[#0d141e] border-slate-200 dark:border-white/10 hover:-translate-y-1.5 hover:border-emerald-400/60 hover:shadow-[0_18px_38px_rgba(16,185,129,0.16)]"
     : "bg-white dark:bg-[#0d141e] border-slate-200 dark:border-white/10 shadow-xs";
 
-  const hasDiscount = p && p.fakePrice && p.fakePrice > p.price;
+  const hasDiscount = Boolean(p && p.fakePrice && p.fakePrice > p.price);
 
   return (
     <div
@@ -236,7 +244,7 @@ const ProductCardContent = ({
         )}
 
         <span className="absolute bottom-2 left-2 text-[9px] font-bold text-slate-950 uppercase tracking-wider bg-cyan-300/95 px-2 py-0.5 rounded-md shadow-xs">
-          {getCategoryLabel(p.category, t)}
+          {getCategoryLabel(p.category || "", t)}
         </span>
       </div>
 
@@ -247,7 +255,7 @@ const ProductCardContent = ({
 
         <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex items-baseline justify-between gap-2">
           <div className="tabular-nums">
-            {hasDiscount && (
+            {hasDiscount && p.fakePrice && (
               <p className="text-[10px] text-slate-400 line-through decoration-rose-500">
                 Rp {p.fakePrice.toLocaleString("id-ID")}
               </p>
@@ -272,7 +280,7 @@ const ProductModal = ({
 }: {
   p: Product;
   onClose: () => void;
-  t: any;
+  t: (key: string) => string;
 }) => {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
@@ -358,7 +366,7 @@ const ProductModal = ({
     }
   };
 
-  const hasDiscount = p && p.fakePrice && p.fakePrice > p.price;
+  const hasDiscount = Boolean(p && p.fakePrice && p.fakePrice > p.price);
   const formattedDescription = formatProductDescription(p.description);
 
   const modalNode = (
@@ -396,7 +404,6 @@ const ProductModal = ({
         className="pl-font-clean fixed inset-0 z-[2147483000] flex items-center justify-center bg-black/95 backdrop-blur-sm p-0 md:p-6 overscroll-contain"
       >
         <div className="relative bg-white dark:bg-[#0c121b] w-full md:max-w-5xl lg:max-w-6xl h-[100dvh] md:h-[90vh] md:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-cyan-400/25">
-          {/* Header full-screen tanpa navbar utama agar tombol tutup selalu terlihat */}
           <div className="shrink-0 z-30 flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:py-3.5 bg-white/95 dark:bg-[#09111b]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
             <button
               type="button"
@@ -435,6 +442,7 @@ const ProductModal = ({
                         className="w-full h-full"
                         frameBorder="0"
                         allowFullScreen
+                        title={`Media ${index + 1}`}
                       />
                     ) : item.type === "native_video" ? (
                       <video
@@ -475,13 +483,13 @@ const ProductModal = ({
               <div className="flex-1 md:overflow-y-auto custom-scrollbar pb-24 md:pb-24">
                 <div className="p-4 md:p-6 border-b border-slate-100 dark:border-white/10 bg-gradient-to-br from-cyan-500/10 via-transparent to-emerald-500/5">
                   <div className="flex flex-col gap-0.5 mb-2.5 tabular-nums">
-                    {hasDiscount && (
+                    {hasDiscount && p.fakePrice && (
                       <div className="flex items-center gap-2">
                         <span className="bg-emerald-500/15 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded">
                           Harga Spesial
                         </span>
                         <span className="text-slate-400 text-xs line-through decoration-rose-500">
-                          Rp {p.fakePrice?.toLocaleString("id-ID")}
+                          Rp {p.fakePrice.toLocaleString("id-ID")}
                         </span>
                       </div>
                     )}
@@ -490,13 +498,13 @@ const ProductModal = ({
                     </span>
                   </div>
 
-                  <h1 className="pl-font-artistic italic font-bold text-slate-900 dark:text-white text-xl md:text-2xl leading-snug break-words mb-3 pr-1">
+                  <h3 className="pl-font-artistic italic font-bold text-slate-900 dark:text-white text-xl md:text-2xl leading-snug break-words mb-3 pr-1">
                     {p.name}
-                  </h1>
+                  </h3>
 
                   <div className="flex flex-wrap gap-1.5">
                     <span className="bg-slate-100 dark:bg-white/[0.05] text-slate-700 dark:text-slate-300 text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 font-medium">
-                      📁 {getCategoryLabel(p.category, t)}
+                      📁 {getCategoryLabel(p.category || "", t)}
                     </span>
                     <span className="bg-emerald-500/10 text-emerald-400 text-[11px] px-2.5 py-1 rounded-lg border border-emerald-500/25 font-medium">
                       🛡️ {t("guarantee") || "Garansi 100% Uang Kembali"}
@@ -505,9 +513,9 @@ const ProductModal = ({
                 </div>
 
                 <div className="p-4 md:p-6">
-                  <h3 className="pl-font-artistic italic font-bold text-base text-cyan-400 mb-3 tracking-wide">
+                  <h4 className="pl-font-artistic italic font-bold text-base text-cyan-400 mb-3 tracking-wide">
                     {t("details") || "Rincian Modul & Blueprint"}
-                  </h3>
+                  </h4>
                   <div
                     className="text-xs md:text-sm leading-relaxed text-slate-700 dark:text-slate-300 max-w-none break-words
                       [&_p]:mb-2.5 [&_p:last-child]:mb-0
@@ -562,7 +570,10 @@ const ProductList = () => {
     typeof window !== "undefined" ? window.innerWidth > 768 : true,
   );
   const { isAdmin } = useAuth();
-  const { t, category } = useLanguage() as any;
+  const { t, category } = useLanguage() as {
+    t: (key: string) => string;
+    category?: string;
+  };
 
   useEffect(() => {
     const checkScreen = () => setIsDesktop(window.innerWidth > 768);
@@ -573,14 +584,16 @@ const ProductList = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
+      const [db, { collection, getDocs, query, orderBy, limit }] =
+        await Promise.all([getDb(), import("firebase/firestore")]);
       const q = query(
-        productsCollection,
+        collection(db, "products"),
         orderBy("timestamp", "desc"),
         limit(100),
       );
       const snapshot = await getDocs(q);
       const data = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as Product,
+        (docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Product,
       );
       data.sort(
         (a, b) =>
@@ -641,7 +654,10 @@ const ProductList = () => {
     );
 
   return (
-    <section className="pl-font-clean py-8 sm:py-12 relative z-10" id="catalog">
+    <section
+      className="pl-font-clean py-8 sm:py-12 relative z-10"
+      id="product-list-catalog"
+    >
       <style>{`
         .pl-font-artistic {
           font-family: 'Playfair Display', Georgia, serif;

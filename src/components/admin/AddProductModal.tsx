@@ -1,6 +1,5 @@
-import { useState, useMemo } from 'react';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import React, { useState, useMemo } from 'react';
+import { getDb } from '../../lib/firebase';
 import { uploadProductMedia } from '../../utils/storageUpload';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -42,9 +41,12 @@ const swalTopConfig = {
   },
 };
 
-const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) => {
-  if (!isOpen) return null;
+const getErrorMessage = (err: unknown, fallback: string): string => {
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+};
 
+const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) => {
   const [loading, setLoading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
@@ -76,6 +78,8 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
     ],
   }), []);
 
+  if (!isOpen) return null;
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({
@@ -97,11 +101,11 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
     try {
       const url = await uploadProductMedia(file, 'covers');
       setFormData(prev => ({ ...prev, image: url }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       await Swal.fire({
         icon: 'error',
         title: 'Upload Foto Gagal',
-        text: err?.message || 'Tidak dapat mengunggah foto utama.',
+        text: getErrorMessage(err, 'Tidak dapat mengunggah foto utama.'),
         confirmButtonColor: '#ef4444',
         ...swalTopConfig,
       });
@@ -126,11 +130,11 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
         ...prev,
         images: [...prev.images, ...uploadedUrls],
       }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       await Swal.fire({
         icon: 'error',
         title: 'Upload Galeri Gagal',
-        text: err?.message || 'Tidak dapat mengunggah foto galeri.',
+        text: getErrorMessage(err, 'Tidak dapat mengunggah foto galeri.'),
         confirmButtonColor: '#ef4444',
         ...swalTopConfig,
       });
@@ -148,11 +152,11 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
     try {
       const url = await uploadProductMedia(file, 'videos');
       setFormData(prev => ({ ...prev, videoUrl: url }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       await Swal.fire({
         icon: 'error',
         title: 'Upload Video Gagal',
-        text: err?.message || 'Tidak dapat mengunggah video produk.',
+        text: getErrorMessage(err, 'Tidak dapat mengunggah video produk.'),
         confirmButtonColor: '#ef4444',
         ...swalTopConfig,
       });
@@ -198,7 +202,10 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
         ? formatProductDescription(formData.description)
         : '';
 
-      await addDoc(collection(db, "products"), {
+      const [firestoreDb, { collection, addDoc, serverTimestamp }] =
+        await Promise.all([getDb(), import('firebase/firestore')]);
+
+      await addDoc(collection(firestoreDb, "products"), {
         name: formData.name,
         price: formData.price,
         fakePrice: formData.fakePrice || 0,
@@ -225,7 +232,6 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
         confirmButtonColor: '#0891b2',
         ...swalTopConfig,
       });
-
     } catch (error) {
       console.error("Add error", error);
       setLoading(false);
@@ -247,7 +253,7 @@ const AddProductModal = ({ isOpen = true, onClose, onSuccess }: AddModalProps) =
       <div className="bg-[#1e293b] w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-700 shadow-2xl">
         <div className="sticky top-0 bg-[#1e293b] z-10 px-6 py-4 border-b border-gray-700 flex justify-between items-center">
           <h2 className="text-xl font-bold text-white">➕ Tambah Produk Baru (Firebase Storage)</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-2xl">✕</button>
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-white text-2xl">✕</button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">

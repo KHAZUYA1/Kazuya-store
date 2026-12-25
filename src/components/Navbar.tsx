@@ -2,9 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { auth, db } from '../lib/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { getDb } from '../lib/firebase';
 import { useNavigate } from 'react-router-dom';
 
 interface TickerSlide {
@@ -16,7 +14,7 @@ interface TickerSlide {
 const Navbar = () => {
   const { currentLang, setLang, flags } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user: currentUser } = useAuth();
   const navigate = useNavigate();
 
   const [brandName, setBrandName] = useState('');
@@ -26,8 +24,6 @@ const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
-
-  const [currentUser, setCurrentUser] = useState<any>(null);
 
   const isEN = currentLang === 'EN';
 
@@ -59,12 +55,17 @@ const Navbar = () => {
     const handleScroll = () => setScrolled(window.scrollY > 40);
     window.addEventListener('scroll', handleScroll);
 
+    let active = true;
     const fetchSettings = async () => {
       try {
-        const docRef = doc(db, 'content', 'general_settings');
+        const [firestoreDb, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import('firebase/firestore'),
+        ]);
+        const docRef = doc(firestoreDb, 'content', 'general_settings');
         const docSnap = await getDoc(docRef);
 
-        if (docSnap.exists()) {
+        if (active && docSnap.exists()) {
           const data = docSnap.data();
           if (data.siteName) setBrandName(data.siteName);
           if (typeof data.brandSymbol === 'string') setBrandSymbol(data.brandSymbol);
@@ -80,13 +81,9 @@ const Navbar = () => {
 
     fetchSettings();
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-    });
-
     return () => {
+      active = false;
       window.removeEventListener('scroll', handleScroll);
-      unsubscribe();
     };
   }, []);
 
@@ -321,7 +318,7 @@ const Navbar = () => {
                       <button
                         key={code}
                         onClick={() => {
-                          setLang(code as any);
+                          setLang(code as 'ID' | 'EN');
                           setIsLangOpen(false);
                         }}
                         className="w-full p-3 flex items-center gap-3 transition-colors text-[10px] font-black uppercase text-left text-slate-700 dark:text-white hover:bg-cyan-600 hover:text-white"

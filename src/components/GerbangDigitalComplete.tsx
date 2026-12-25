@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { getDb } from "../lib/firebase";
 import {
   ShieldCheck,
   CheckCircle,
@@ -31,12 +30,25 @@ interface Props {
 
 type PlanKey = "basic" | "premium" | "pro";
 
-const LIVE_COACH_TIPS = [
+interface PaymentLinks {
+  basic: string;
+  premium: string;
+  pro: string;
+}
+
+interface CoachTip {
+  badge: string;
+  textId: string;
+  textEn: string;
+  targetId: string;
+}
+
+const LIVE_COACH_TIPS: CoachTip[] = [
   {
     badge: "INFO 01 · PRIVASI",
     textId: "API key & repo tetap di tanganmu — tanpa serahkan akun utama.",
     textEn: "API keys & repos stay yours — never hand over primary accounts.",
-    targetId: "paket-checkout",
+    targetId: "pilih-paket",
   },
   {
     badge: "INFO 02 · VALIDASI",
@@ -48,7 +60,7 @@ const LIVE_COACH_TIPS = [
     badge: "INFO 03 · GARANSI",
     textId: "Garansi 100% uang kembali berlaku sesuai ketentuan paket VIP.",
     textEn: "100% money-back guarantee applies under VIP package terms.",
-    targetId: "paket-checkout",
+    targetId: "pilih-paket",
   },
 ];
 
@@ -103,7 +115,7 @@ const MARQUEE_ITEMS = [
   "Ekosistem Resmi Gemini",
   "Validasi Interaktif Smart-Assist AI",
   "Fullstack Web Dari Nol",
-  "GerbangDigital.com Funnel",
+  "GerbangDigital.my.id Funnel",
   "Garansi 100% Uang Kembali",
 ];
 
@@ -290,13 +302,12 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
   const [selectedPlanKey, setSelectedPlanKey] = useState<PlanKey>("pro");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  // Selector kesiapan interaktif
   const [needsFullstack, setNeedsFullstack] = useState(true);
   const [needsAutomation, setNeedsAutomation] = useState(true);
 
   const [isPayOpen, setIsPayOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState({ name: "", url: "" });
-  const [paymentLinks, setPaymentLinks] = useState({
+  const [paymentLinks, setPaymentLinks] = useState<PaymentLinks>({
     basic: "",
     premium: "",
     pro: "",
@@ -306,18 +317,17 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     14 * 86400 + 4 * 3600 + 27 * 60 + 41,
   );
   useEffect(() => {
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 14 * 86400));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, []);
 
-  // Rotasi info 3D hidup untuk pengunjung mobile
   useEffect(() => {
-    const coachTimer = setInterval(() => {
+    const coachTimer = window.setInterval(() => {
       setCoachIdx((prev) => (prev + 1) % LIVE_COACH_TIPS.length);
     }, 4200);
-    return () => clearInterval(coachTimer);
+    return () => window.clearInterval(coachTimer);
   }, []);
 
   const countdown = useMemo(() => {
@@ -335,18 +345,29 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
   }, [secondsLeft]);
 
   useEffect(() => {
+    let active = true;
     const fetchLinks = async () => {
       try {
-        const docRef = doc(db, "content", "payment_links");
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          setPaymentLinks(docSnap.data() as any);
-        }
+        const [db, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import("firebase/firestore"),
+        ]);
+        const docSnap = await getDoc(doc(db, "content", "payment_links"));
+        if (!active || !docSnap.exists()) return;
+        const data = docSnap.data() as Partial<PaymentLinks>;
+        setPaymentLinks({
+          basic: data.basic ?? "",
+          premium: data.premium ?? "",
+          pro: data.pro ?? "",
+        });
       } catch (error) {
         console.error("Error fetching payment links:", error);
       }
     };
     fetchLinks();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -361,6 +382,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
         key: "basic" as PlanKey,
         name: isEn ? "Starter Pack" : "Paket Starter",
         priceLabel: isEn ? "IDR 149K" : "Rp 149.000",
+        strikeLabel: "",
         priceNum: 149000,
         badge: isEn ? "Validation Base" : "Fondasi Awal",
         desc: isEn
@@ -382,6 +404,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
         key: "premium" as PlanKey,
         name: isEn ? "Builder Pack" : "Paket Builder",
         priceLabel: isEn ? "IDR 560K" : "Rp 560.000",
+        strikeLabel: "",
         priceNum: 560000,
         badge: isEn ? "Fullstack Track" : "Jalur Fullstack",
         desc: isEn
@@ -458,15 +481,16 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     try {
       await navigator.clipboard?.writeText(compiledPrompt);
       setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 1800);
+      window.setTimeout(() => setCopiedPrompt(false), 1800);
     } catch {
       setCopiedPrompt(false);
     }
   };
 
   const handleBuy = (planName: string, type: PlanKey, priceValue: number) => {
-    if (typeof window !== "undefined" && (window as any).fbq) {
-      (window as any).fbq("track", "InitiateCheckout", {
+    const win = window as Window & { fbq?: (...args: unknown[]) => void };
+    if (typeof window !== "undefined" && win.fbq) {
+      win.fbq("track", "InitiateCheckout", {
         content_name: planName,
         content_category: "Digital Blueprint",
         value: priceValue,
@@ -475,7 +499,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     }
     const url = paymentLinks[type];
     if (!url) {
-      alert(
+      window.alert(
         isEn
           ? "Payment link is not configured yet."
           : "⚠️ Link pembayaran belum disetting oleh Admin.",
@@ -487,8 +511,9 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
   };
 
   const handleFreeAccess = () => {
-    if (typeof window !== "undefined" && (window as any).fbq) {
-      (window as any).fbq("track", "Lead", {
+    const win = window as Window & { fbq?: (...args: unknown[]) => void };
+    if (typeof window !== "undefined" && win.fbq) {
+      win.fbq("track", "Lead", {
         content_name: "Buka Member Area",
       });
     }
@@ -505,7 +530,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
 
   return (
     <div
-      id="pricing-section"
+      id="gerbang-digital-complete"
       className={`font-clean w-full max-w-6xl mx-auto rounded-none sm:rounded-[2rem] border-y sm:border overflow-hidden my-6 sm:my-12 relative ${surface}`}
     >
       <style>{`
@@ -569,11 +594,11 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
               : "Ekosistem Resmi Gemini • Privasi Terjaga"}
           </span>
           <span className={`text-[11px] font-mono ${muted}`}>
-            gerbangdigital.com
+            gerbangdigital.my.id
           </span>
         </div>
 
-        {/* 3D Living Briefing Ribbon (mobile-first info hidup) */}
+        {/* 3D Living Briefing Ribbon */}
         <div className="gdc-3d-wrap mb-4">
           <div className="gdc-sheen-layer gdc-text-3d-extrude rounded-2xl border border-cyan-400/40 bg-gradient-to-r from-[#091522] via-[#0b2526] to-[#08121b] px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-[0_16px_34px_rgba(6,182,212,0.2)]">
             <button
@@ -711,7 +736,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
 
         <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
           <a
-            href="#paket-checkout"
+            href="#pilih-paket"
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-md shadow-emerald-500/20"
           >
             <Sparkles size={15} />
@@ -981,7 +1006,8 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
 
         {/* 6. INTERACTIVE READINESS + 3D PACKAGES + ORDER SUMMARY */}
         <section
-          id="paket-checkout"
+          id="pilih-paket"
+          data-section="pilih-paket"
           className="scroll-mt-24 space-y-4 gdc-3d-wrap"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1070,7 +1096,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
                     </h4>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span className="text-xl font-black">{p.priceLabel}</span>
-                      {"strikeLabel" in p && p.strikeLabel && (
+                      {p.strikeLabel && (
                         <span className={`text-[11px] line-through ${muted}`}>
                           {p.strikeLabel}
                         </span>

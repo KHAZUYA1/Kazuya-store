@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { db } from "../lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { getDb } from "../lib/firebase";
 import { useLanguage } from "../context/LanguageContext";
 
 const Footer = () => {
@@ -20,12 +19,18 @@ const Footer = () => {
   const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     const fetchFooterData = async () => {
       try {
-        const docRef = doc(db, "content", "general_settings");
+        const [firestoreDb, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import("firebase/firestore"),
+        ]);
+        const docRef = doc(firestoreDb, "content", "general_settings");
         const docSnap = await getDoc(docRef);
 
-        if (docSnap.exists()) {
+        if (active && docSnap.exists()) {
           const data = docSnap.data();
           setFooterData((prev) => ({
             ...prev,
@@ -42,6 +47,9 @@ const Footer = () => {
     };
 
     fetchFooterData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const localContent = {
@@ -246,7 +254,7 @@ const Footer = () => {
     try {
       await navigator.clipboard?.writeText(footerData.email);
       setCopiedEmail(true);
-      setTimeout(() => setCopiedEmail(false), 1800);
+      window.setTimeout(() => setCopiedEmail(false), 1800);
     } catch {
       setCopiedEmail(false);
     }
@@ -288,7 +296,7 @@ const Footer = () => {
                   {footerData.siteName}
                 </h2>
                 <p className="text-[11px] font-mono text-emerald-400 truncate">
-                  gerbangdigital.com
+                  gerbangdigital.my.id
                 </p>
               </div>
             </div>
