@@ -70,10 +70,10 @@ const WhatsAppButton = () => {
   return (
     <div
       style={{ perspective: "1000px" }}
-      className={`wa-font-clean fixed right-4 sm:right-6 z-[100] flex flex-col items-end gap-2.5 transition-all duration-500 ease-in-out ${
+      className={`wa-font-clean fixed right-4 sm:right-6 z-[60] flex flex-col items-end gap-2.5 transition-all duration-300 ease-out ${
         isVisible
-          ? "bottom-6 sm:bottom-8 opacity-100 translate-y-0"
-          : "-bottom-24 opacity-0 translate-y-10 pointer-events-none"
+          ? "bottom-24 sm:bottom-24 opacity-100 translate-y-0"
+          : "bottom-24 sm:bottom-24 opacity-0 translate-y-8 pointer-events-none"
       }`}
     >
       <style>{`
@@ -161,7 +161,7 @@ const WhatsAppButton = () => {
           </p>
 
           <div className="mt-2.5 flex items-center justify-between text-[10px] font-mono text-emerald-400/90">
-            <span>gerbangdigital.com</span>
+            <span>gerbangdigital.my.id</span>
             <span>● Online</span>
           </div>
         </div>
@@ -175,7 +175,7 @@ const WhatsAppButton = () => {
         rel="noreferrer"
         onMouseEnter={() => setShowLabel(true)}
         aria-label={isEN ? "Chat on WhatsApp" : "Chat via WhatsApp"}
-        className="wa-sheen group relative flex items-center justify-center w-14 h-14 md:w-16 md:h-16 bg-gradient-to-br from-emerald-400 via-[#25D366] to-teal-500 hover:brightness-105 rounded-full shadow-[0_14px_34px_rgba(16,185,129,0.45)] ring-2 ring-cyan-300/40 transition-all duration-300 hover:-translate-y-1 hover:scale-105 active:scale-95 z-50"
+        className="wa-sheen group relative flex items-center justify-center w-14 h-14 md:w-16 md:h-16 bg-gradient-to-br from-emerald-400 via-[#25D366] to-teal-500 hover:brightness-105 rounded-full shadow-[0_14px_34px_rgba(16,185,129,0.45)] ring-2 ring-cyan-300/40 transition-all duration-300 hover:-translate-y-1 hover:scale-105 active:scale-95"
       >
         <span className="absolute inset-0 rounded-full bg-emerald-400/60 animate-ping group-hover:animate-none pointer-events-none" />
 
