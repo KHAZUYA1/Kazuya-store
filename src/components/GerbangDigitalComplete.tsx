@@ -400,6 +400,21 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     return () => window.clearInterval(coachTimer);
   }, []);
 
+  useEffect(() => {
+    if (!isPayOpen) return;
+    const handleVisibilityOrBlur = () => {
+      if (document.hidden) {
+        document.body.style.overflow = "";
+        document.documentElement.style.overflow = "";
+        setIsPayOpen(false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityOrBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityOrBlur);
+    };
+  }, [isPayOpen]);
+
   const countdown = useMemo(() => {
     const days = Math.floor(secondsLeft / 86400);
     const hours = Math.floor((secondsLeft % 86400) / 3600);
@@ -640,9 +655,13 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
 
     const openedWin = window.open(safeUrl, "_blank", "noopener,noreferrer");
     setSelectedPlan({ name: planName, url: safeUrl, priceLabel });
-    if (!openedWin) {
-      setIsPayOpen(true);
+
+    if (openedWin) {
+      setIsPayOpen(false);
+      return;
     }
+
+    setIsPayOpen(true);
   };
 
   const handleFreeAccess = () => {
