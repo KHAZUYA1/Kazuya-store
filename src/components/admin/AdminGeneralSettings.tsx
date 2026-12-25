@@ -38,13 +38,35 @@ const DEFAULT_PAYMENT_LINKS: PaymentLinksState = {
   premium: '',
   pro: '',
   basicPrice: 149000,
-  premiumPrice: 399000,
+  premiumPrice: 560000,
   proPrice: 890000,
   customLinks: []
 };
 
 const formatRupiah = (amount: number) =>
   `Rp ${Math.max(0, Number(amount) || 0).toLocaleString('id-ID')}`;
+
+const normalizePaymentUrl = (rawUrl: string): string => {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('app.midtrans.com/') ||
+    trimmed.startsWith('checkout.midtrans.com/')
+  ) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+};
+
+const isValidHttpUrl = (value: string): boolean => {
+  if (!value) return true;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
 
 const AdminGeneralSettings = () => {
   const [loading, setLoading] = useState(false);
@@ -93,19 +115,19 @@ const AdminGeneralSettings = () => {
             ? payData.customLinks.map((item, idx) => ({
                 id: item?.id || `custom-${idx}`,
                 label: item?.label || 'Link Tambahan',
-                url: item?.url || '',
+                url: normalizePaymentUrl(item?.url || ''),
                 price: Math.max(0, Number(item?.price) || 0),
                 active: item?.active !== false
               }))
             : [];
 
           setPaymentLinks({
-            basic: payData.basic || '',
-            premium: payData.premium || '',
-            pro: payData.pro || '',
-            basicPrice: Number(payData.basicPrice ?? payData.prices?.basic ?? 149000) || 0,
-            premiumPrice: Number(payData.premiumPrice ?? payData.prices?.premium ?? 399000) || 0,
-            proPrice: Number(payData.proPrice ?? payData.prices?.pro ?? 890000) || 0,
+            basic: normalizePaymentUrl(payData.basic || ''),
+            premium: normalizePaymentUrl(payData.premium || ''),
+            pro: normalizePaymentUrl(payData.pro || ''),
+            basicPrice: Number(payData.basicPrice ?? payData.prices?.basic ?? DEFAULT_PAYMENT_LINKS.basicPrice) || 0,
+            premiumPrice: Number(payData.premiumPrice ?? payData.prices?.premium ?? DEFAULT_PAYMENT_LINKS.premiumPrice) || 0,
+            proPrice: Number(payData.proPrice ?? payData.prices?.pro ?? DEFAULT_PAYMENT_LINKS.proPrice) || 0,
             customLinks: normalizedCustom
           });
         }
@@ -153,9 +175,13 @@ const AdminGeneralSettings = () => {
   };
 
   const handleAddCustomLink = () => {
-    const cleanUrl = newLinkUrl.trim();
+    const cleanUrl = normalizePaymentUrl(newLinkUrl);
     if (!cleanUrl) {
       alert('Masukkan URL link pembayaran terlebih dahulu.');
+      return;
+    }
+    if (!isValidHttpUrl(cleanUrl)) {
+      alert('URL link tambahan harus diawali http:// atau https://.');
       return;
     }
 
@@ -204,6 +230,41 @@ const AdminGeneralSettings = () => {
       return;
     }
 
+    const normalizedPaymentPayload: PaymentLinksState = {
+      basic: normalizePaymentUrl(paymentLinks.basic),
+      premium: normalizePaymentUrl(paymentLinks.premium),
+      pro: normalizePaymentUrl(paymentLinks.pro),
+      basicPrice: Math.max(0, Number(paymentLinks.basicPrice) || 0),
+      premiumPrice: Math.max(0, Number(paymentLinks.premiumPrice) || 0),
+      proPrice: Math.max(0, Number(paymentLinks.proPrice) || 0),
+      customLinks: paymentLinks.customLinks.map((item) => ({
+        id: item.id,
+        label: item.label.trim() || 'Paket Tambahan',
+        url: normalizePaymentUrl(item.url),
+        price: Math.max(0, Number(item.price) || 0),
+        active: Boolean(item.active)
+      }))
+    };
+
+    const invalidTier = [
+      { label: 'STARTER', url: normalizedPaymentPayload.basic },
+      { label: 'BUILDER', url: normalizedPaymentPayload.premium },
+      { label: 'BUSINESS OWNER (VIP)', url: normalizedPaymentPayload.pro }
+    ].find((t) => !isValidHttpUrl(t.url));
+
+    if (invalidTier) {
+      alert(`URL pembayaran ${invalidTier.label} harus diawali http:// atau https://.`);
+      return;
+    }
+
+    const invalidCustom = normalizedPaymentPayload.customLinks.find(
+      (item) => !isValidHttpUrl(item.url)
+    );
+    if (invalidCustom) {
+      alert(`URL link tambahan "${invalidCustom.label}" harus diawali http:// atau https://.`);
+      return;
+    }
+
     setLoading(true);
     setSuccess(false);
 
@@ -212,22 +273,6 @@ const AdminGeneralSettings = () => {
         getDb(),
         import('firebase/firestore')
       ]);
-
-      const normalizedPaymentPayload: PaymentLinksState = {
-        basic: paymentLinks.basic.trim(),
-        premium: paymentLinks.premium.trim(),
-        pro: paymentLinks.pro.trim(),
-        basicPrice: Math.max(0, Number(paymentLinks.basicPrice) || 0),
-        premiumPrice: Math.max(0, Number(paymentLinks.premiumPrice) || 0),
-        proPrice: Math.max(0, Number(paymentLinks.proPrice) || 0),
-        customLinks: paymentLinks.customLinks.map((item) => ({
-          id: item.id,
-          label: item.label.trim() || 'Paket Tambahan',
-          url: item.url.trim(),
-          price: Math.max(0, Number(item.price) || 0),
-          active: Boolean(item.active)
-        }))
-      };
 
       await setDoc(doc(firestoreDb, 'content', 'general_settings'), generalData, { merge: true });
       await setDoc(
@@ -247,8 +292,8 @@ const AdminGeneralSettings = () => {
       await setDoc(
         doc(firestoreDb, 'settings', 'kurikulum'),
         {
-          link_modul_1: freeVideoLinks.link_modul_1,
-          link_modul_2: freeVideoLinks.link_modul_2
+          link_modul_1: freeVideoLinks.link_modul_1.trim(),
+          link_modul_2: freeVideoLinks.link_modul_2.trim()
         },
         { merge: true }
       );
