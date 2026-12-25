@@ -15,13 +15,21 @@ interface PaymentProps {
   priceLabel?: string;
 }
 
-const isSafeRedirectUrl = (url: string): boolean => {
-  if (!url) return false;
+const normalizeSafeRedirectUrl = (url: string): string => {
+  const raw = (url || "").trim();
+  if (!raw) return "";
+  const candidate =
+    raw.startsWith("app.midtrans.com/") || raw.startsWith("checkout.midtrans.com/")
+      ? `https://${raw}`
+      : raw;
   try {
-    const parsed = new URL(url, window.location.origin);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    const parsed = new URL(candidate, window.location.origin);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return "";
   } catch {
-    return false;
+    return "";
   }
 };
 
@@ -37,6 +45,9 @@ const PaymentHandler: React.FC<PaymentProps> = ({
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const cardRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+
+  const safeUrl = normalizeSafeRedirectUrl(paymentUrl);
+  const canOpenDirect = Boolean(safeUrl);
 
   const restoreScroll = useCallback(() => {
     document.body.style.overflow = "";
@@ -59,6 +70,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
   }, [clearCloseTimer, restoreScroll, onClose]);
 
   const handleDirectOpenClick = useCallback(() => {
+    if (!safeUrl) return;
     setOpenedNewTab(true);
     restoreScroll();
     clearCloseTimer();
@@ -67,8 +79,15 @@ const PaymentHandler: React.FC<PaymentProps> = ({
       setStep(1);
       setOpenedNewTab(false);
       onClose();
-    }, 350);
-  }, [restoreScroll, clearCloseTimer, onClose]);
+    }, 450);
+  }, [safeUrl, restoreScroll, clearCloseTimer, onClose]);
+
+  const handleOpenSameTab = useCallback(() => {
+    if (!safeUrl) return;
+    clearCloseTimer();
+    restoreScroll();
+    window.location.assign(safeUrl);
+  }, [safeUrl, clearCloseTimer, restoreScroll]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -80,6 +99,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
     }
 
     document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
     const timer1 = window.setTimeout(() => setStep(2), 650);
 
     return () => {
@@ -98,8 +118,6 @@ const PaymentHandler: React.FC<PaymentProps> = ({
   };
 
   if (!isOpen) return null;
-
-  const canOpenDirect = isSafeRedirectUrl(paymentUrl);
 
   return (
     <div
@@ -139,7 +157,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
           transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
           transformStyle: "preserve-3d",
         }}
-        className="pay-sheen bg-white dark:bg-[#0c121b] rounded-2xl sm:rounded-[1.75rem] shadow-[0_24px_64px_rgba(6,182,212,0.22)] max-w-md w-full p-6 sm:p-8 border border-cyan-400/30 relative overflow-hidden transition-transform duration-200 ease-out"
+        className="pay-sheen bg-white dark:bg-[#0c121b] rounded-2xl sm:rounded-[1.75rem] shadow-[0_24px_64px_rgba(6,182,129,0.22)] max-w-md w-full p-6 sm:p-8 border border-cyan-400/30 relative overflow-hidden transition-transform duration-200 ease-out"
       >
         <div className="absolute top-0 left-0 w-full h-1 bg-slate-200 dark:bg-white/10 overflow-hidden">
           <div
@@ -212,23 +230,38 @@ const PaymentHandler: React.FC<PaymentProps> = ({
                 Dilindungi Garansi 100% Uang Kembali
               </span>
             </div>
+            {canOpenDirect && (
+              <div className="pt-1 border-t border-slate-200/60 dark:border-white/5 text-[10px] font-mono text-slate-400 truncate">
+                Tujuan: {safeUrl}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
             {canOpenDirect ? (
-              <a
-                href={paymentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleDirectOpenClick}
-                className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-[0_10px_24px_rgba(16,185,129,0.25)]"
-              >
-                <ExternalLink size={15} />
-                Buka Pembayaran di Tab Baru
-              </a>
+              <>
+                <a
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleDirectOpenClick}
+                  className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-[0_10px_24px_rgba(16,185,129,0.25)]"
+                >
+                  <ExternalLink size={15} />
+                  Buka Pembayaran di Tab Baru
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleOpenSameTab}
+                  className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl border border-cyan-400/40 bg-cyan-500/10 text-cyan-200 text-xs font-bold hover:bg-cyan-500/20 transition"
+                >
+                  Buka di Tab Ini (Fallback)
+                </button>
+              </>
             ) : (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                Link pembayaran belum disetel di Admin Console.
+                Link pembayaran belum disetel atau format URL tidak valid di Admin Console.
               </div>
             )}
 
@@ -246,7 +279,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
           </div>
 
           <p className="text-[10px] font-mono text-slate-400">
-            Midtrans terbuka di tab baru; halaman utama tetap aman.
+            Jika tab baru diblokir browser, gunakan tombol Fallback di atas.
           </p>
         </div>
       </div>
