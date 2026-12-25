@@ -33,6 +33,19 @@ interface EditModalProps {
   onSuccess: () => void;
 }
 
+interface EditProductFormState extends Omit<Product, 'images' | 'videoUrl' | 'landingUrl' | 'paymentLink' | 'isVisible' | 'isBestSeller' | 'fakePrice'> {
+  image: string;
+  description: string;
+  images: string[];
+  videoUrl: string;
+  landingUrl: string;
+  paymentLink: string;
+  category: string;
+  isVisible: boolean;
+  isBestSeller: boolean;
+  fakePrice: number;
+}
+
 const swalTopConfig = {
   background: '#1e293b',
   color: '#fff',
@@ -47,7 +60,7 @@ const getErrorMessage = (err: unknown, fallback: string): string => {
   return fallback;
 };
 
-const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps) => {
+const EditProductModal = ({ product, onClose, onSuccess }: EditModalProps) => {
   const [loading, setLoading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
@@ -67,7 +80,7 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps
     return catStr;
   };
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<EditProductFormState>(() => ({
     ...product,
     image: product.image || '',
     description: product.description ? formatProductDescription(product.description) : '',
@@ -79,7 +92,7 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps
     isVisible: product.isVisible ?? true,
     isBestSeller: product.isBestSeller || false,
     fakePrice: product.fakePrice || 0
-  });
+  }));
 
   const modules = useMemo(() => ({
     toolbar: [
@@ -140,7 +153,7 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps
       }
       setFormData(prev => ({
         ...prev,
-        images: [...(prev.images || []), ...uploadedUrls],
+        images: [...prev.images, ...uploadedUrls],
       }));
     } catch (err: unknown) {
       await Swal.fire({
@@ -180,7 +193,7 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps
   const removeGalleryImage = (indexToRemove: number) => {
     setFormData(prev => ({
       ...prev,
-      images: (prev.images || []).filter((_, index) => index !== indexToRemove)
+      images: prev.images.filter((_, index) => index !== indexToRemove)
     }));
   };
 
@@ -259,7 +272,14 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps
       <div className="bg-[#1e293b] w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-700 shadow-2xl custom-scrollbar">
         <div className="sticky top-0 bg-[#1e293b] z-10 px-6 py-4 border-b border-gray-700 flex justify-between items-center">
           <h2 className="text-xl font-bold text-white">✏️ Edit Produk (Firebase Storage)</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-2xl">✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup modal edit produk"
+            className="text-gray-400 hover:text-white text-2xl"
+          >
+            ✕
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
@@ -310,7 +330,7 @@ const EditProductModal = ({ product, onClose, onSuccess }: EditProductModalProps
             </div>
 
             <div className="grid grid-cols-4 gap-3">
-              {(formData.images || []).map((img, idx) => (
+              {formData.images.map((img, idx) => (
                 <div key={idx} className="relative group aspect-square bg-black rounded-lg overflow-hidden border border-gray-600">
                   <img src={img} className="w-full h-full object-cover" alt={`Gallery ${idx}`} />
                   <button
