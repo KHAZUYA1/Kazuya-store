@@ -634,8 +634,15 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
       );
       return;
     }
+
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+
+    const openedWin = window.open(safeUrl, "_blank", "noopener,noreferrer");
     setSelectedPlan({ name: planName, url: safeUrl, priceLabel });
-    setIsPayOpen(true);
+    if (!openedWin) {
+      setIsPayOpen(true);
+    }
   };
 
   const handleFreeAccess = () => {
