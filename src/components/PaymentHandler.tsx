@@ -33,49 +33,48 @@ const PaymentHandler: React.FC<PaymentProps> = ({
   priceLabel,
 }) => {
   const [step, setStep] = useState(1);
-  const [popupBlocked, setPopupBlocked] = useState(false);
   const [openedNewTab, setOpenedNewTab] = useState(false);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const cardRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const restoreScroll = useCallback(() => {
     document.body.style.overflow = "";
     document.documentElement.style.overflow = "";
   }, []);
 
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
   const handleClose = useCallback(() => {
+    clearCloseTimer();
     restoreScroll();
     setStep(1);
-    setPopupBlocked(false);
     setOpenedNewTab(false);
     onClose();
-  }, [onClose, restoreScroll]);
+  }, [clearCloseTimer, restoreScroll, onClose]);
 
-  const openInNewTab = useCallback(() => {
-    if (!isSafeRedirectUrl(paymentUrl)) {
-      handleClose();
-      return false;
-    }
-
-    const win = window.open(paymentUrl, "_blank", "noopener,noreferrer");
-    if (win) {
-      setOpenedNewTab(true);
-      setPopupBlocked(false);
-      window.setTimeout(() => {
-        handleClose();
-      }, 250);
-      return true;
-    }
-
-    setPopupBlocked(true);
-    return false;
-  }, [paymentUrl, handleClose]);
+  const handleDirectOpenClick = useCallback(() => {
+    setOpenedNewTab(true);
+    restoreScroll();
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setStep(1);
+      setOpenedNewTab(false);
+      onClose();
+    }, 350);
+  }, [restoreScroll, clearCloseTimer, onClose]);
 
   useEffect(() => {
     if (!isOpen) {
+      clearCloseTimer();
       restoreScroll();
       setStep(1);
-      setPopupBlocked(false);
       setOpenedNewTab(false);
       return;
     }
@@ -85,9 +84,10 @@ const PaymentHandler: React.FC<PaymentProps> = ({
 
     return () => {
       window.clearTimeout(timer1);
+      clearCloseTimer();
       restoreScroll();
     };
-  }, [isOpen, restoreScroll]);
+  }, [isOpen, restoreScroll, clearCloseTimer]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!cardRef.current) return;
@@ -220,10 +220,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
                 href={paymentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  openInNewTab();
-                }}
+                onClick={handleDirectOpenClick}
                 className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-[0_10px_24px_rgba(16,185,129,0.25)]"
               >
                 <ExternalLink size={15} />
@@ -249,9 +246,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
           </div>
 
           <p className="text-[10px] font-mono text-slate-400">
-            {popupBlocked
-              ? "Pop-up diblokir. Tekan lama link atau izinkan pop-up untuk gerbangdigital.my.id."
-              : "Midtrans terbuka di tab baru; halaman utama tetap aman."}
+            Midtrans terbuka di tab baru; halaman utama tetap aman.
           </p>
         </div>
       </div>
