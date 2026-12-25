@@ -1,8 +1,13 @@
 <!doctype html>
-<html lang="id" class="dark scroll-smooth">
+<html
+  lang="id"
+  class="dark scroll-smooth"
+  style="background-color: #06090f; color-scheme: dark;"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#06090f" />
 
     <title>Gerbang Digital — Smart-Assist AI & Fullstack Web Blueprint</title>
 
@@ -15,10 +20,10 @@
       content="Gerbang Digital, Smart-Assist AI, fullstack web dari nol, validasi interaktif, Google Gemini, AI automation, belajar web, ekosistem resmi"
     />
     <meta name="author" content="Gerbang Digital Technology — Yuda Pamungkas" />
-    <link rel="canonical" href="https://gerbangdigital.com/" />
+    <link rel="canonical" href="https://gerbangdigital.my.id/" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://gerbangdigital.com/" />
+    <meta property="og:url" content="https://gerbangdigital.my.id/" />
     <meta
       property="og:title"
       content="Gerbang Digital — Smart-Assist AI & Fullstack Web Blueprint"
@@ -27,6 +32,7 @@
       property="og:description"
       content="Pahami alur kerja web dan otomasi AI secara tervalidasi di ekosistem resmi Google Gemini—tanpa bergantung pada platform atau jasa tanpa dasar hukum."
     />
+    <meta property="og:image" content="https://gerbangdigital.my.id/images/kaka.png" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta
@@ -37,7 +43,32 @@
       name="twitter:description"
       content="Validasi interaktif, kurikulum fullstack dari nol, ekosistem resmi Google Gemini, dan Garansi 100% Uang Kembali."
     />
+    <meta name="twitter:image" content="https://gerbangdigital.my.id/images/kaka.png" />
 
+    <style>
+      html,
+      body,
+      #root {
+        background-color: #06090f;
+        color: #f1f5f9;
+        min-height: 100%;
+      }
+    </style>
+
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("theme");
+          if (saved !== "light") {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
+
+    <link rel="preload" as="image" href="/images/kaka.png" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
