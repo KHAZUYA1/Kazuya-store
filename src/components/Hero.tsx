@@ -211,19 +211,18 @@ const HERO_CONTENT: Record<
   },
 };
 
-function detectLiteMode(): boolean {
+function detectMobileLite(): boolean {
   if (typeof window === "undefined") return true;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const isMobile = window.innerWidth < 768;
   const ua = navigator.userAgent || "";
   const isMetaBrowser = /FBAN|FBAV|Instagram|FB_IAB/i.test(ua);
-  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean };
+  };
   const saveData = Boolean(nav.connection?.saveData);
-  const lowMem = typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4;
-  const lowCpu =
-    typeof navigator.hardwareConcurrency === "number" &&
-    navigator.hardwareConcurrency <= 4;
-  return Boolean(reduced || isMobile || isMetaBrowser || saveData || lowMem || lowCpu);
+  return Boolean(reduced || isMobile || isMetaBrowser || saveData);
 }
 
 const Hero = () => {
@@ -235,12 +234,14 @@ const Hero = () => {
   const [orbitAngle, setOrbitAngle] = useState<number>(0);
   const [isOrbitPaused, setIsOrbitPaused] = useState<boolean>(false);
   const [isPageHidden, setIsPageHidden] = useState<boolean>(false);
-  const [liteMode, setLiteMode] = useState<boolean>(() => detectLiteMode());
+  const [isMobileLite, setIsMobileLite] = useState<boolean>(() => detectMobileLite());
   const [portraitSrc, setPortraitSrc] = useState<string>(PRIMARY_HERO_PORTRAIT);
   const [portraitLoaded, setPortraitLoaded] = useState<boolean>(false);
   const [portraitFailed, setPortraitFailed] = useState<boolean>(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(true);
   const [showPricing, setShowPricing] = useState<boolean>(false);
+  const [showStickyCta, setShowStickyCta] = useState<boolean>(false);
+  const [isNearPricing, setIsNearPricing] = useState<boolean>(false);
 
   const portraitStageRef = useRef<"remote" | "primary" | "fallback" | "failed">("primary");
   const pricingRef = useRef<HTMLDivElement>(null);
@@ -296,11 +297,65 @@ const Hero = () => {
     setPosition({ x: 0, y: 0 });
   }, []);
 
+  const findPricingTarget = useCallback((): HTMLElement | null => {
+    const byId =
+      document.getElementById("pilih-paket") ||
+      (document.querySelector('[data-section="pilih-paket"]') as HTMLElement | null);
+    if (byId) return byId;
+
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3"));
+    const matched = headings.find((el) =>
+      /pilih paket\s*&\s*lanjutkan akses/i.test(el.textContent || "")
+    );
+    if (matched) {
+      return (matched.closest("section") || matched.parentElement) as HTMLElement | null;
+    }
+
+    return document.getElementById("kunci-akses") || pricingRef.current;
+  }, []);
+
   useEffect(() => {
     const onVis = () => setIsPageHidden(document.hidden);
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowStickyCta(window.scrollY > 180);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!showPricing) return;
+    let obs: IntersectionObserver | null = null;
+    let cancelled = false;
+
+    const attach = () => {
+      if (cancelled) return;
+      const target = findPricingTarget();
+      if (!target) {
+        window.setTimeout(attach, 180);
+        return;
+      }
+      obs = new IntersectionObserver(
+        (entries) => {
+          setIsNearPricing(entries.some((e) => e.isIntersecting));
+        },
+        { rootMargin: "-40px 0px -120px 0px", threshold: 0.05 }
+      );
+      obs.observe(target);
+    };
+
+    attach();
+    return () => {
+      cancelled = true;
+      obs?.disconnect();
+    };
+  }, [showPricing, findPricingTarget]);
 
   useEffect(() => {
     const locked = isLightboxOpen || isVideoModalOpen;
@@ -349,7 +404,7 @@ const Hero = () => {
   useEffect(() => {
     const updateViewport = () => {
       setIsMobileViewport(window.innerWidth < 640);
-      setLiteMode(detectLiteMode());
+      setIsMobileLite(detectMobileLite());
     };
     updateViewport();
     window.addEventListener("resize", updateViewport, { passive: true });
@@ -387,13 +442,13 @@ const Hero = () => {
           }
         })
         .catch(() => {});
-    }, liteMode ? 600 : 120);
+    }, isMobileLite ? 500 : 120);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [liteMode]);
+  }, [isMobileLite]);
 
   const handlePortraitError = () => {
     const stage = portraitStageRef.current;
@@ -409,33 +464,40 @@ const Hero = () => {
     }
   };
 
+  // Orbit 6 kartu tetap aktif di DESKTOP & MOBILE (di mobile di-throttle agar ringan di HP jadul)
   useEffect(() => {
-    if (liteMode || isOrbitPaused || isPageHidden || isLightboxOpen || isVideoModalOpen) {
+    if (isOrbitPaused || isPageHidden || isLightboxOpen || isVideoModalOpen) {
       return;
     }
     let frameId = 0;
     let lastTime = performance.now();
+    let lastRender = lastTime;
     let elapsed = 0;
     let spotlightTimer = 0;
     const holdDuration = 3.1;
+    const minFrameMs = isMobileLite ? 45 : 0; // ~22fps di mobile lite, full 60fps di desktop
 
     const tick = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
-      elapsed += dt;
-      spotlightTimer += dt;
+      const dtSinceRender = now - lastRender;
+      if (dtSinceRender >= minFrameMs) {
+        const dt = Math.min((now - lastTime) / 1000, 0.06);
+        lastTime = now;
+        lastRender = now;
+        elapsed += dt;
+        spotlightTimer += dt;
 
-      const isHoldingAtHand = spotlightTimer < holdDuration * 0.72;
-      const burstWave = isHoldingAtHand
-        ? 0.04
-        : Math.pow(Math.max(0, Math.sin(elapsed * 2.2)), 3);
-      const speed = isHoldingAtHand ? 0.06 : 0.25 + burstWave * 1.4;
+        const isHoldingAtHand = spotlightTimer < holdDuration * 0.72;
+        const burstWave = isHoldingAtHand
+          ? 0.04
+          : Math.pow(Math.max(0, Math.sin(elapsed * 2.2)), 3);
+        const speed = isHoldingAtHand ? 0.06 : 0.25 + burstWave * 1.4;
 
-      setOrbitAngle((prev) => (prev + dt * speed) % (Math.PI * 2));
+        setOrbitAngle((prev) => (prev + dt * speed) % (Math.PI * 2));
 
-      if (spotlightTimer >= holdDuration) {
-        spotlightTimer = 0;
-        setSpotlightIndex((prev) => (prev + 1) % ORBIT_NODES.length);
+        if (spotlightTimer >= holdDuration) {
+          spotlightTimer = 0;
+          setSpotlightIndex((prev) => (prev + 1) % ORBIT_NODES.length);
+        }
       }
 
       frameId = requestAnimationFrame(tick);
@@ -443,12 +505,16 @@ const Hero = () => {
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [liteMode, isOrbitPaused, isPageHidden, isLightboxOpen, isVideoModalOpen]);
+  }, [isMobileLite, isOrbitPaused, isPageHidden, isLightboxOpen, isVideoModalOpen]);
 
   useEffect(() => {
-    if (liteMode || isPageHidden) return;
+    if (isPageHidden) return;
     const fullText = words[loopNum % words.length] || "Smart-Assist AI";
-    const delay = isDeleting ? 50 : text === fullText ? 2000 : 140;
+    const delay = isDeleting
+      ? isMobileLite ? 80 : 50
+      : text === fullText
+      ? 2400
+      : isMobileLite ? 190 : 140;
 
     const timer = window.setTimeout(() => {
       if (!isDeleting && text !== fullText) {
@@ -464,21 +530,21 @@ const Hero = () => {
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [liteMode, isPageHidden, text, isDeleting, loopNum, words]);
+  }, [isMobileLite, isPageHidden, text, isDeleting, loopNum, words]);
 
   useEffect(() => {
-    if (liteMode || isPaused || isPageHidden || isLightboxOpen || isVideoModalOpen) return;
+    if (isPaused || isPageHidden || isLightboxOpen || isVideoModalOpen) return;
     const interval = window.setInterval(() => {
       const el = scrollRef.current;
       if (!el) return;
       if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 10) {
-        el.scrollTo({ left: 0, behavior: "smooth" });
+        el.scrollTo({ left: 0, behavior: isMobileLite ? "auto" : "smooth" });
       } else {
-        el.scrollBy({ left: 350, behavior: "smooth" });
+        el.scrollBy({ left: 350, behavior: isMobileLite ? "auto" : "smooth" });
       }
-    }, 3400);
+    }, isMobileLite ? 4500 : 3400);
     return () => window.clearInterval(interval);
-  }, [liteMode, isPaused, isPageHidden, isLightboxOpen, isVideoModalOpen]);
+  }, [isMobileLite, isPaused, isPageHidden, isLightboxOpen, isVideoModalOpen]);
 
   const openLightbox = (imgUrl: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -512,18 +578,27 @@ const Hero = () => {
     heroData?.heroMediaType !== "image" &&
     Boolean(heroData?.youtubeUrl?.trim());
 
-  const scrollToPricing = () => {
+  const scrollToPricing = useCallback(() => {
     setShowPricing(true);
-    const target =
-      document.getElementById("kunci-akses") ||
-      pricingRef.current ||
-      document.getElementById("penawaran");
-    if (target) {
-      const yOffset = -90;
-      const y = target.getBoundingClientRect().top + window.pageYOffset + yOffset;
-      window.scrollTo({ top: y, behavior: liteMode ? "auto" : "smooth" });
-    }
-  };
+    let attempts = 0;
+
+    const jump = () => {
+      attempts += 1;
+      const target = findPricingTarget();
+      if (target) {
+        const yOffset = -92;
+        const y = target.getBoundingClientRect().top + window.pageYOffset + yOffset;
+        window.scrollTo({ top: Math.max(0, y), behavior: isMobileLite ? "auto" : "smooth" });
+        return;
+      }
+      if (attempts < 8) {
+        window.setTimeout(jump, 120);
+      }
+    };
+
+    requestAnimationFrame(jump);
+    window.setTimeout(jump, 140);
+  }, [findPricingTarget, isMobileLite]);
 
   const handOffsetX = isMobileViewport ? 96 : 112;
   const handOffsetY = isMobileViewport ? 128 : 136;
@@ -552,31 +627,29 @@ const Hero = () => {
         id="top"
         className="font-clean relative w-full max-w-full min-h-screen bg-[#06090f] text-white overflow-x-clip"
       >
-        {!liteMode && (
+        {!isMobileLite && (
           <div className="hidden sm:block absolute inset-0 pointer-events-none overflow-hidden">
             <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[480px] bg-gradient-to-b from-cyan-500/18 via-emerald-500/10 to-transparent blur-[90px]" />
           </div>
         )}
 
-        <div className="w-full max-w-full pt-24 sm:pt-32 pb-16 flex flex-col gap-10 sm:gap-16 relative z-10 overflow-x-clip">
+        <div className="w-full max-w-full pt-24 sm:pt-32 pb-28 sm:pb-24 flex flex-col gap-10 sm:gap-16 relative z-10 overflow-x-clip">
           {/* BAGIAN 1: ORBIT STAGE */}
           <div className="w-full max-w-full relative overflow-hidden">
-            {!liteMode && (
-              <div className="max-w-6xl mx-auto px-3 sm:px-6 flex items-center justify-end gap-2 mb-2 text-[10px] font-mono">
-                <button
-                  type="button"
-                  onClick={() => setIsOrbitPaused((p) => !p)}
-                  className="px-2.5 py-1 rounded-full bg-white/5 text-emerald-300 hover:bg-white/10 transition"
-                >
-                  {isOrbitPaused ? "▶ Lanjut Orbit" : "⏸ Jeda Orbit"}
-                </button>
-              </div>
-            )}
+            <div className="max-w-6xl mx-auto px-3 sm:px-6 flex items-center justify-end gap-2 mb-2 text-[10px] font-mono">
+              <button
+                type="button"
+                onClick={() => setIsOrbitPaused((p) => !p)}
+                className="px-2.5 py-1 rounded-full bg-white/5 text-emerald-300 hover:bg-white/10 transition"
+              >
+                {isOrbitPaused ? "▶ Lanjut Orbit" : "⏸ Jeda Orbit"}
+              </button>
+            </div>
 
             <div
               onMouseEnter={() => setIsOrbitPaused(true)}
               onMouseLeave={() => setIsOrbitPaused(false)}
-              style={liteMode ? undefined : { perspective: "1450px" }}
+              style={isMobileLite ? undefined : { perspective: "1450px" }}
               className="relative w-full max-w-[100vw] h-[550px] sm:h-[710px] flex items-end justify-center select-none overflow-hidden"
             >
               {!portraitFailed ? (
@@ -597,94 +670,80 @@ const Hero = () => {
                 </div>
               )}
 
-              {liteMode ? (
-                <button
-                  type="button"
-                  onClick={() => setSpotlightIndex((i) => (i + 1) % ORBIT_NODES.length)}
-                  style={{
-                    left: `calc(50% + ${handOffsetX}px)`,
-                    top: `calc(50% + ${handOffsetY}px)`,
-                    transform: "translate3d(-100%, -100%, 0)",
-                  }}
-                  className="absolute z-35 w-[152px] text-left rounded-xl p-2.5 border border-emerald-300/90 hero-card-glass-active"
-                >
-                  <div className="font-mono text-[9px] text-cyan-200 font-bold">
-                    {activeNode.code} · Tap ganti
-                  </div>
-                  <div className="font-artistic italic font-bold text-white text-xs hero-card-text-crisp">
-                    {isEn ? activeNode.labelEn : activeNode.labelId}
-                  </div>
-                  <p className="text-[10px] text-white/90 mt-0.5 hero-card-text-crisp">
-                    {isEn ? activeNode.descEn : activeNode.descId}
-                  </p>
-                </button>
-              ) : (
-                ORBIT_NODES.map((node, idx) => {
-                  const isSpotlight = idx === spotlightIndex;
-                  const angle = orbitAngle * node.speedWeight + node.phaseOffset * Math.PI * 2;
-                  const baseRadiusX = isMobileViewport ? 104 : 390;
-                  const baseRadiusY = isMobileViewport ? 52 : 98;
-                  const radiusX = baseRadiusX * Math.min(node.radiusScale, isMobileViewport ? 1.08 : 1.28);
-                  const radiusY = baseRadiusY * node.radiusScale;
-                  const driftX = Math.sin(angle * 1.9 + node.flightSeedX) * (isMobileViewport ? 8 : 42);
-                  const driftY = Math.cos(angle * 2.4 + node.flightSeedY) * (isMobileViewport ? 10 : 28);
-                  const bodyCenterY = isMobileViewport ? -72 : -96;
-                  const idleX = Math.cos(angle) * radiusX + driftX;
-                  const idleY = Math.sin(angle) * radiusY + bodyCenterY + driftY;
-                  const depth = (Math.sin(angle) + 1) / 2;
-                  const targetZ = isSpotlight ? 140 : -240 + depth * 170;
-                  const targetScale = isSpotlight ? 1 : 0.42 + depth * 0.36;
-                  const rotY = isSpotlight ? -6 : Math.cos(angle) * 30;
-                  const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
+              {ORBIT_NODES.map((node, idx) => {
+                const isSpotlight = idx === spotlightIndex;
+                const angle = orbitAngle * node.speedWeight + node.phaseOffset * Math.PI * 2;
+                const baseRadiusX = isMobileViewport ? 112 : 390;
+                const baseRadiusY = isMobileViewport ? 56 : 98;
+                const radiusX =
+                  baseRadiusX * Math.min(node.radiusScale, isMobileViewport ? 1.08 : 1.28);
+                const radiusY = baseRadiusY * node.radiusScale;
+                const driftX =
+                  Math.sin(angle * 1.9 + node.flightSeedX) * (isMobileViewport ? 10 : 42);
+                const driftY =
+                  Math.cos(angle * 2.4 + node.flightSeedY) * (isMobileViewport ? 12 : 28);
+                const bodyCenterY = isMobileViewport ? -72 : -96;
+                const idleX = Math.cos(angle) * radiusX + driftX;
+                const idleY = Math.sin(angle) * radiusY + bodyCenterY + driftY;
+                const depth = (Math.sin(angle) + 1) / 2;
+                const targetZ = isSpotlight ? 140 : -240 + depth * 170;
+                const targetScale = isSpotlight ? 1 : 0.42 + depth * 0.36;
+                const rotY = isSpotlight ? -6 : Math.cos(angle) * 30;
+                const rotX = isSpotlight ? 4 : -Math.sin(angle) * 14;
 
-                  return (
-                    <button
-                      key={node.id}
-                      type="button"
-                      onClick={() => setSpotlightIndex(idx)}
-                      onMouseEnter={() => setSpotlightIndex(idx)}
-                      style={{
-                        left: isSpotlight ? `calc(50% + ${handOffsetX}px)` : "50%",
-                        top: isSpotlight ? `calc(50% + ${handOffsetY}px)` : "50%",
-                        transform: isSpotlight
-                          ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-3deg) scale(${targetScale})`
-                          : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`,
-                        transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
-                        transformStyle: "preserve-3d",
-                        willChange: "transform",
-                        zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
-                        opacity: isSpotlight ? 1 : depth > 0.5 ? 0.25 : 0.52,
-                        backfaceVisibility: "hidden",
-                      }}
-                      className={`group absolute text-left ${
-                        isSpotlight ? "w-[152px] sm:w-[216px]" : "w-[98px] sm:w-[138px]"
+                const desktopTransform = isSpotlight
+                  ? `translate3d(-100%, -100%, ${targetZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(-3deg) scale(${targetScale})`
+                  : `translate3d(${idleX}px, ${idleY}px, ${targetZ}px) translate3d(-50%, -50%, 0) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${targetScale})`;
+
+                const mobileTransform = isSpotlight
+                  ? `translate3d(-100%, -100%, 0) scale(${targetScale})`
+                  : `translate3d(${idleX}px, ${idleY}px, 0) translate3d(-50%, -50%, 0) scale(${targetScale})`;
+
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    onClick={() => setSpotlightIndex(idx)}
+                    onMouseEnter={() => !isMobileLite && setSpotlightIndex(idx)}
+                    style={{
+                      left: isSpotlight ? `calc(50% + ${handOffsetX}px)` : "50%",
+                      top: isSpotlight ? `calc(50% + ${handOffsetY}px)` : "50%",
+                      transform: isMobileLite ? mobileTransform : desktopTransform,
+                      transformOrigin: isSpotlight ? "100% 100%" : "50% 50%",
+                      transformStyle: isMobileLite ? undefined : "preserve-3d",
+                      willChange: "transform",
+                      zIndex: isSpotlight ? 35 : depth > 0.52 ? 25 : 10,
+                      opacity: isSpotlight ? 1 : depth > 0.5 ? 0.3 : 0.58,
+                      backfaceVisibility: "hidden",
+                    }}
+                    className={`group absolute text-left ${
+                      isSpotlight ? "w-[152px] sm:w-[216px]" : "w-[98px] sm:w-[138px]"
+                    }`}
+                  >
+                    <div
+                      className={`relative rounded-xl overflow-hidden border bg-gradient-to-br ${node.accent} ${
+                        isSpotlight
+                          ? "p-2.5 border-emerald-300/95 hero-card-glass-active"
+                          : "p-2 border-cyan-300/50 hero-card-glass-idle"
                       }`}
                     >
-                      <div
-                        className={`relative rounded-xl overflow-hidden border bg-gradient-to-br ${node.accent} ${
-                          isSpotlight
-                            ? "p-2.5 border-emerald-300/95 hero-card-glass-active"
-                            : "p-2 border-cyan-300/50 hero-card-glass-idle"
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-950/75 text-cyan-200">
-                            {node.code}
-                          </span>
-                        </div>
-                        <div className="hero-card-text-crisp font-artistic italic font-bold text-white text-xs sm:text-sm leading-tight">
-                          {isEn ? node.labelEn : node.labelId}
-                        </div>
-                        {isSpotlight && (
-                          <p className="hero-card-text-crisp text-[10px] font-semibold text-white mt-0.5">
-                            {isEn ? node.descEn : node.descId}
-                          </p>
-                        )}
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-950/75 text-cyan-200">
+                          {node.code}
+                        </span>
                       </div>
-                    </button>
-                  );
-                })
-              )}
+                      <div className="hero-card-text-crisp font-artistic italic font-bold text-white text-xs sm:text-sm leading-tight">
+                        {isEn ? node.labelEn : node.labelId}
+                      </div>
+                      {isSpotlight && (
+                        <p className="hero-card-text-crisp text-[10px] font-semibold text-white mt-0.5">
+                          {isEn ? node.descEn : node.descId}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
 
               <div className="absolute inset-x-0 bottom-2 z-50 px-3 sm:px-6">
                 <div className="max-w-3xl mx-auto rounded-2xl bg-slate-950/92 px-3 py-2.5 flex items-center justify-between gap-2.5 border border-white/15 min-w-0">
@@ -720,7 +779,7 @@ const Hero = () => {
             <h1 className="max-w-full break-words text-[clamp(1.4rem,6.4vw,3rem)] font-black text-white leading-[1.18]">
               {t.title1}{" "}
               <span className="font-artistic italic font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400 pr-1">
-                {liteMode ? words[0] : text}
+                {text}
               </span>
             </h1>
 
@@ -744,7 +803,9 @@ const Hero = () => {
               </button>
               <button
                 type="button"
-                onClick={() => scrollRef.current?.scrollIntoView({ behavior: liteMode ? "auto" : "smooth" })}
+                onClick={() =>
+                  scrollRef.current?.scrollIntoView({ behavior: isMobileLite ? "auto" : "smooth" })
+                }
                 className="w-full sm:w-auto px-6 py-3.5 bg-white/[0.04] text-white font-bold rounded-2xl text-xs sm:text-sm"
               >
                 {t.galleryTitle} ↓
@@ -765,7 +826,11 @@ const Hero = () => {
                   }}
                   className="w-full overflow-hidden rounded-2xl bg-white/[0.04] border border-cyan-500/20 p-2.5 flex items-center gap-2.5 text-left cursor-pointer min-w-0"
                 >
-                  <div className={`relative overflow-hidden rounded-xl bg-black shrink-0 flex items-center justify-center ${isPortrait ? "w-12 h-16" : "w-20 sm:w-28 aspect-video"}`}>
+                  <div
+                    className={`relative overflow-hidden rounded-xl bg-black shrink-0 flex items-center justify-center ${
+                      isPortrait ? "w-12 h-16" : "w-20 sm:w-28 aspect-video"
+                    }`}
+                  >
                     {isDirectVideo(heroData!.youtubeUrl) ? (
                       <video
                         className="w-full h-full object-cover"
@@ -788,9 +853,13 @@ const Hero = () => {
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-mono uppercase text-cyan-400 truncate">{t.videoTag}</div>
+                    <div className="text-[10px] font-mono uppercase text-cyan-400 truncate">
+                      {t.videoTag}
+                    </div>
                     <div className="text-xs font-bold text-white truncate">
-                      {isEn ? "Watch workflow & validation overview" : "Ringkasan alur validasi & blueprint"}
+                      {isEn
+                        ? "Watch workflow & validation overview"
+                        : "Ringkasan alur validasi & blueprint"}
                     </div>
                   </div>
                   <span className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-[10px] sm:text-[11px] font-bold">
@@ -804,12 +873,19 @@ const Hero = () => {
           {/* BAGIAN 1C: ALUR 6 LANGKAH */}
           <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-4 min-w-0 hero-below-fold">
             <div className="text-center sm:text-left">
-              <span className="text-emerald-400 font-bold tracking-widest text-[10px] uppercase block">{t.flowEyebrow}</span>
-              <h2 className="font-artistic text-white font-bold text-xl sm:text-3xl mt-0.5">{t.flowTitle}</h2>
+              <span className="text-emerald-400 font-bold tracking-widest text-[10px] uppercase block">
+                {t.flowEyebrow}
+              </span>
+              <h2 className="font-artistic text-white font-bold text-xl sm:text-3xl mt-0.5">
+                {t.flowTitle}
+              </h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {flowSteps.map((item) => (
-                <div key={item.step} className="rounded-2xl bg-white/[0.03] p-3.5 flex items-start gap-3">
+                <div
+                  key={item.step}
+                  className="rounded-2xl bg-white/[0.03] p-3.5 flex items-start gap-3"
+                >
                   <span className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 shrink-0">
                     {item.step}
                   </span>
@@ -823,9 +899,19 @@ const Hero = () => {
           </div>
 
           {/* BAGIAN 2: PENAWARAN (LAZY) */}
-          <div ref={pricingRef} id="pricing-section" className="w-full max-w-full overflow-x-clip scroll-mt-24 min-h-[200px] hero-below-fold">
+          <div
+            ref={pricingRef}
+            id="pricing-section"
+            className="w-full max-w-full overflow-x-clip scroll-mt-24 min-h-[200px] hero-below-fold"
+          >
             {showPricing && (
-              <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Memuat paket...</div>}>
+              <Suspense
+                fallback={
+                  <div className="py-10 text-center text-xs text-slate-400">
+                    Memuat paket...
+                  </div>
+                }
+              >
                 <GerbangDigitalComplete isDarkMode={isDark ?? true} lang={currentLang} />
               </Suspense>
             )}
@@ -835,8 +921,12 @@ const Hero = () => {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-5 pt-2 min-w-0 hero-below-fold">
             <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-2">
               <div>
-                <span className="text-cyan-400 font-bold tracking-widest text-[10px] uppercase block">{t.gallerySubtitle}</span>
-                <h3 className="font-artistic text-white font-bold text-2xl sm:text-3xl">{t.galleryTitle}</h3>
+                <span className="text-cyan-400 font-bold tracking-widest text-[10px] uppercase block">
+                  {t.gallerySubtitle}
+                </span>
+                <h3 className="font-artistic text-white font-bold text-2xl sm:text-3xl">
+                  {t.galleryTitle}
+                </h3>
               </div>
               <span className="hidden sm:inline text-slate-400 text-xs">{t.galleryHint}</span>
             </div>
@@ -876,7 +966,9 @@ const Hero = () => {
                     🔍
                   </button>
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent flex flex-col justify-end p-4">
-                    <h4 className="text-white font-bold text-sm sm:text-base line-clamp-2">{item.title}</h4>
+                    <h4 className="text-white font-bold text-sm sm:text-base line-clamp-2">
+                      {item.title}
+                    </h4>
                   </div>
                 </div>
               ))}
@@ -885,6 +977,40 @@ const Hero = () => {
         </div>
       </section>
 
+      {/* STICKY BOTTOM CTA BAR */}
+      {showStickyCta && !isNearPricing && !isLightboxOpen && !isVideoModalOpen && (
+        <div className="fixed inset-x-0 bottom-0 z-40 px-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none">
+          <div className="pointer-events-auto max-w-4xl mx-auto rounded-2xl bg-[#06090f]/95 backdrop-blur-md border border-emerald-400/35 shadow-[0_10px_30px_rgba(0,0,0,0.65)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                <span className="truncate">
+                  {isEn ? "Starter Plan" : "Paket Starter"}
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 min-w-0">
+                <span className="text-sm sm:text-base font-black text-white whitespace-nowrap">
+                  Rp 149.000
+                </span>
+                <span className="text-[11px] text-slate-300 truncate hidden sm:inline">
+                  {isEn
+                    ? "Lowest tier • Direct package selection"
+                    : "Harga termurah • Langsung pilih paket"}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={scrollToPricing}
+              className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 active:scale-[0.99] transition"
+            >
+              {isEn ? "Choose Plan →" : "Pilih Paket →"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {isVideoModalOpen && heroData?.youtubeUrl && (
         <div
           role="dialog"
@@ -892,7 +1018,10 @@ const Hero = () => {
           onClick={() => setIsVideoModalOpen(false)}
           className="fixed inset-0 z-[200000] bg-black/90 flex items-center justify-center p-4 overscroll-contain"
         >
-          <div onClick={(e) => e.stopPropagation()} className="relative w-full max-w-4xl rounded-2xl overflow-hidden bg-[#070d14] border border-white/15">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-4xl rounded-2xl overflow-hidden bg-[#070d14] border border-white/15"
+          >
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
               <div className="text-xs sm:text-sm font-bold text-white">{t.videoTag}</div>
               <button
@@ -903,11 +1032,27 @@ const Hero = () => {
                 ✕
               </button>
             </div>
-            <div className={`w-full bg-black ${isPortrait ? "max-h-[78vh] aspect-[9/16] mx-auto" : "aspect-video"}`}>
+            <div
+              className={`w-full bg-black ${
+                isPortrait ? "max-h-[78vh] aspect-[9/16] mx-auto" : "aspect-video"
+              }`}
+            >
               {isDirectVideo(heroData.youtubeUrl) ? (
-                <video className="w-full h-full object-contain" src={heroData.youtubeUrl} controls preload="metadata" playsInline />
+                <video
+                  className="w-full h-full object-contain"
+                  src={heroData.youtubeUrl}
+                  controls
+                  preload="metadata"
+                  playsInline
+                />
               ) : (
-                <iframe className="w-full h-full" src={getEmbedUrl(heroData.youtubeUrl)} title="Video" allow="encrypted-media; fullscreen" allowFullScreen />
+                <iframe
+                  className="w-full h-full"
+                  src={getEmbedUrl(heroData.youtubeUrl)}
+                  title="Video"
+                  allow="encrypted-media; fullscreen"
+                  allowFullScreen
+                />
               )}
             </div>
           </div>
