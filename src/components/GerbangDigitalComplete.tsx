@@ -87,6 +87,24 @@ const formatIdr = (amount: number, isEn: boolean) => {
   return `Rp ${safe.toLocaleString("id-ID")}`;
 };
 
+const normalizePaymentUrl = (url?: string): string => {
+  const raw = (url || "").trim();
+  if (!raw) return "";
+  const candidate =
+    raw.startsWith("app.midtrans.com/") || raw.startsWith("checkout.midtrans.com/")
+      ? `https://${raw}`
+      : raw;
+  try {
+    const parsed = new URL(candidate, window.location.origin);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return "";
+  } catch {
+    return "";
+  }
+};
+
 const LIVE_COACH_TIPS: CoachTip[] = [
   {
     badge: "INFO 01 · PRIVASI",
@@ -350,7 +368,11 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
   const [needsAutomation, setNeedsAutomation] = useState(true);
 
   const [isPayOpen, setIsPayOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState({ name: "", url: "" });
+  const [selectedPlan, setSelectedPlan] = useState({
+    name: "",
+    url: "",
+    priceLabel: "",
+  });
   const [paymentLinks, setPaymentLinks] = useState<PaymentLinksState>({
     basic: "",
     premium: "",
@@ -406,7 +428,10 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
 
         const normalizedCustom = Array.isArray(data.customLinks)
           ? data.customLinks
-              .filter((item) => item && item.active !== false && Boolean(item.url?.trim()))
+              .filter(
+                (item) =>
+                  item && item.active !== false && Boolean(item.url?.trim()),
+              )
               .map((item, idx) => ({
                 id: item.id || `custom-${idx}`,
                 label: item.label?.trim() || "Paket Tambahan",
@@ -422,11 +447,17 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
           pro: data.pro?.trim() ?? "",
           basicPrice: Math.max(
             0,
-            Number(data.basicPrice ?? data.prices?.basic ?? DEFAULT_PRICES.basic) || 0,
+            Number(
+              data.basicPrice ?? data.prices?.basic ?? DEFAULT_PRICES.basic,
+            ) || 0,
           ),
           premiumPrice: Math.max(
             0,
-            Number(data.premiumPrice ?? data.prices?.premium ?? DEFAULT_PRICES.premium) || 0,
+            Number(
+              data.premiumPrice ??
+                data.prices?.premium ??
+                DEFAULT_PRICES.premium,
+            ) || 0,
           ),
           proPrice: Math.max(
             0,
@@ -443,13 +474,6 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (selectedPlanId.startsWith("custom:")) return;
-    if (needsAutomation && needsFullstack) setSelectedPlanId("pro");
-    else if (needsFullstack) setSelectedPlanId("premium");
-    else setSelectedPlanId("basic");
-  }, [needsFullstack, needsAutomation, selectedPlanId]);
 
   const plans = useMemo(() => {
     const baseCards = [
@@ -586,7 +610,12 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     }
   };
 
-  const handleBuy = (planName: string, url: string, priceValue: number) => {
+  const handleBuy = (
+    planName: string,
+    url: string,
+    priceValue: number,
+    priceLabel: string,
+  ) => {
     const win = window as Window & { fbq?: (...args: unknown[]) => void };
     if (typeof window !== "undefined" && win.fbq) {
       win.fbq("track", "InitiateCheckout", {
@@ -596,7 +625,8 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
         currency: "IDR",
       });
     }
-    if (!url) {
+    const safeUrl = normalizePaymentUrl(url);
+    if (!safeUrl) {
       window.alert(
         isEn
           ? "Payment link is not configured yet."
@@ -604,18 +634,20 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
       );
       return;
     }
-    setSelectedPlan({ name: planName, url });
+    setSelectedPlan({ name: planName, url: safeUrl, priceLabel });
     setIsPayOpen(true);
   };
 
   const handleFreeAccess = () => {
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
     const win = window as Window & { fbq?: (...args: unknown[]) => void };
     if (typeof window !== "undefined" && win.fbq) {
       win.fbq("track", "Lead", {
         content_name: "Buka Member Area",
       });
     }
-    window.location.href = "/member-area";
+    window.location.assign("/member-area");
   };
 
   const surface = isDarkMode
@@ -1137,8 +1169,11 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
             <button
               type="button"
               onClick={() => {
-                setSelectedPlanId("premium");
-                setNeedsFullstack((v) => !v);
+                const next = !needsFullstack;
+                setNeedsFullstack(next);
+                if (needsAutomation && next) setSelectedPlanId("pro");
+                else if (next) setSelectedPlanId("premium");
+                else setSelectedPlanId("basic");
               }}
               className={`px-3 py-1 rounded-full border text-[11px] font-bold transition ${
                 needsFullstack
@@ -1151,8 +1186,11 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
             <button
               type="button"
               onClick={() => {
-                setSelectedPlanId("pro");
-                setNeedsAutomation((v) => !v);
+                const next = !needsAutomation;
+                setNeedsAutomation(next);
+                if (next && needsFullstack) setSelectedPlanId("pro");
+                else if (needsFullstack) setSelectedPlanId("premium");
+                else setSelectedPlanId("basic");
               }}
               className={`px-3 py-1 rounded-full border text-[11px] font-bold transition ${
                 needsAutomation
@@ -1241,6 +1279,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
                   activePlanObj.name,
                   activePlanObj.url,
                   activePlanObj.priceNum,
+                  activePlanObj.priceLabel,
                 )
               }
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-md shadow-emerald-500/20"
@@ -1302,6 +1341,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
         onClose={() => setIsPayOpen(false)}
         planName={selectedPlan.name}
         paymentUrl={selectedPlan.url}
+        priceLabel={selectedPlan.priceLabel}
       />
     </div>
   );
