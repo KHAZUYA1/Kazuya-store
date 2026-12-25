@@ -28,12 +28,39 @@ interface Props {
   lang: string;
 }
 
-type PlanKey = "basic" | "premium" | "pro";
+type TierKey = "basic" | "premium" | "pro";
 
-interface PaymentLinks {
+interface CustomPaymentLink {
+  id: string;
+  label: string;
+  url: string;
+  price: number;
+  active: boolean;
+}
+
+interface PaymentLinksDoc {
+  basic?: string;
+  premium?: string;
+  pro?: string;
+  basicPrice?: number;
+  premiumPrice?: number;
+  proPrice?: number;
+  prices?: {
+    basic?: number;
+    premium?: number;
+    pro?: number;
+  };
+  customLinks?: CustomPaymentLink[];
+}
+
+interface PaymentLinksState {
   basic: string;
   premium: string;
   pro: string;
+  basicPrice: number;
+  premiumPrice: number;
+  proPrice: number;
+  customLinks: CustomPaymentLink[];
 }
 
 interface CoachTip {
@@ -42,6 +69,23 @@ interface CoachTip {
   textEn: string;
   targetId: string;
 }
+
+const DEFAULT_PRICES: Record<TierKey, number> = {
+  basic: 149000,
+  premium: 560000,
+  pro: 890000,
+};
+
+const formatIdr = (amount: number, isEn: boolean) => {
+  const safe = Math.max(0, Math.round(Number(amount) || 0));
+  if (isEn) {
+    if (safe >= 1000 && safe % 1000 === 0) {
+      return `IDR ${Math.round(safe / 1000)}K`;
+    }
+    return `IDR ${safe.toLocaleString("en-US")}`;
+  }
+  return `Rp ${safe.toLocaleString("id-ID")}`;
+};
 
 const LIVE_COACH_TIPS: CoachTip[] = [
   {
@@ -299,7 +343,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     "all" | "ownership" | "workflow"
   >("all");
   const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const [selectedPlanKey, setSelectedPlanKey] = useState<PlanKey>("pro");
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("pro");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const [needsFullstack, setNeedsFullstack] = useState(true);
@@ -307,10 +351,14 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
 
   const [isPayOpen, setIsPayOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState({ name: "", url: "" });
-  const [paymentLinks, setPaymentLinks] = useState<PaymentLinks>({
+  const [paymentLinks, setPaymentLinks] = useState<PaymentLinksState>({
     basic: "",
     premium: "",
     pro: "",
+    basicPrice: DEFAULT_PRICES.basic,
+    premiumPrice: DEFAULT_PRICES.premium,
+    proPrice: DEFAULT_PRICES.pro,
+    customLinks: [],
   });
 
   const [secondsLeft, setSecondsLeft] = useState(
@@ -354,11 +402,37 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
         ]);
         const docSnap = await getDoc(doc(db, "content", "payment_links"));
         if (!active || !docSnap.exists()) return;
-        const data = docSnap.data() as Partial<PaymentLinks>;
+        const data = docSnap.data() as PaymentLinksDoc;
+
+        const normalizedCustom = Array.isArray(data.customLinks)
+          ? data.customLinks
+              .filter((item) => item && item.active !== false && Boolean(item.url?.trim()))
+              .map((item, idx) => ({
+                id: item.id || `custom-${idx}`,
+                label: item.label?.trim() || "Paket Tambahan",
+                url: item.url.trim(),
+                price: Math.max(0, Number(item.price) || 0),
+                active: true,
+              }))
+          : [];
+
         setPaymentLinks({
-          basic: data.basic ?? "",
-          premium: data.premium ?? "",
-          pro: data.pro ?? "",
+          basic: data.basic?.trim() ?? "",
+          premium: data.premium?.trim() ?? "",
+          pro: data.pro?.trim() ?? "",
+          basicPrice: Math.max(
+            0,
+            Number(data.basicPrice ?? data.prices?.basic ?? DEFAULT_PRICES.basic) || 0,
+          ),
+          premiumPrice: Math.max(
+            0,
+            Number(data.premiumPrice ?? data.prices?.premium ?? DEFAULT_PRICES.premium) || 0,
+          ),
+          proPrice: Math.max(
+            0,
+            Number(data.proPrice ?? data.prices?.pro ?? DEFAULT_PRICES.pro) || 0,
+          ),
+          customLinks: normalizedCustom,
         });
       } catch (error) {
         console.error("Error fetching payment links:", error);
@@ -371,20 +445,22 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
   }, []);
 
   useEffect(() => {
-    if (needsAutomation && needsFullstack) setSelectedPlanKey("pro");
-    else if (needsFullstack) setSelectedPlanKey("premium");
-    else setSelectedPlanKey("basic");
-  }, [needsFullstack, needsAutomation]);
+    if (selectedPlanId.startsWith("custom:")) return;
+    if (needsAutomation && needsFullstack) setSelectedPlanId("pro");
+    else if (needsFullstack) setSelectedPlanId("premium");
+    else setSelectedPlanId("basic");
+  }, [needsFullstack, needsAutomation, selectedPlanId]);
 
-  const plans = useMemo(
-    () => ({
-      basic: {
-        key: "basic" as PlanKey,
+  const plans = useMemo(() => {
+    const baseCards = [
+      {
+        id: "basic",
         name: isEn ? "Starter Pack" : "Paket Starter",
-        priceLabel: isEn ? "IDR 149K" : "Rp 149.000",
+        priceNum: paymentLinks.basicPrice,
+        priceLabel: formatIdr(paymentLinks.basicPrice, isEn),
         strikeLabel: "",
-        priceNum: 149000,
         badge: isEn ? "Validation Base" : "Fondasi Awal",
+        url: paymentLinks.basic,
         desc: isEn
           ? "Smart-Assist AI validation & Gemini safety basics."
           : "Validasi Smart-Assist AI & keamanan dasar ekosistem Gemini.",
@@ -400,13 +476,14 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
               "Akses ringkasan komunitas",
             ],
       },
-      premium: {
-        key: "premium" as PlanKey,
+      {
+        id: "premium",
         name: isEn ? "Builder Pack" : "Paket Builder",
-        priceLabel: isEn ? "IDR 560K" : "Rp 560.000",
+        priceNum: paymentLinks.premiumPrice,
+        priceLabel: formatIdr(paymentLinks.premiumPrice, isEn),
         strikeLabel: "",
-        priceNum: 560000,
         badge: isEn ? "Fullstack Track" : "Jalur Fullstack",
+        url: paymentLinks.premium,
         desc: isEn
           ? "From-scratch web architecture, integration & deployment."
           : "Kurikulum fullstack web dari nol, integrasi & deployment.",
@@ -422,13 +499,17 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
               "Grup diskusi teknis",
             ],
       },
-      pro: {
-        key: "pro" as PlanKey,
+      {
+        id: "pro",
         name: isEn ? "Complete Blueprint (VIP)" : "Complete Blueprint (VIP)",
-        priceLabel: isEn ? "IDR 890K" : "Rp 890.000",
-        strikeLabel: isEn ? "IDR 1,890K" : "Rp 1.890.000",
-        priceNum: 890000,
+        priceNum: paymentLinks.proPrice,
+        priceLabel: formatIdr(paymentLinks.proPrice, isEn),
+        strikeLabel:
+          paymentLinks.proPrice > 0
+            ? formatIdr(Math.max(paymentLinks.proPrice * 2, 1890000), isEn)
+            : "",
         badge: isEn ? "Most Complete" : "Paling Lengkap",
+        url: paymentLinks.pro,
         desc: isEn
           ? "Full access: Smart-Assist AI + Fullstack + AI automation & offer playbook."
           : "Akses penuh: Smart-Assist AI + Fullstack + otomasi & monetisasi.",
@@ -446,11 +527,29 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
               "Garansi 100% uang kembali",
             ],
       },
-    }),
-    [isEn],
-  );
+    ];
 
-  const activePlanObj = plans[selectedPlanKey];
+    const customCards = paymentLinks.customLinks.map((item) => ({
+      id: `custom:${item.id}`,
+      name: item.label,
+      priceNum: item.price,
+      priceLabel: formatIdr(item.price, isEn),
+      strikeLabel: "",
+      badge: isEn ? "Custom Link" : "Link Tambahan",
+      url: item.url,
+      desc: isEn
+        ? "Configured payment link from Admin Console."
+        : "Link & nominal pembayaran aktif dari Admin Console.",
+      features: isEn
+        ? ["Direct payment link checkout", "Price synced with Firestore"]
+        : ["Checkout link aktif", "Nominal tersinkron Firestore"],
+    }));
+
+    return [...baseCards, ...customCards];
+  }, [isEn, paymentLinks]);
+
+  const activePlanObj =
+    plans.find((p) => p.id === selectedPlanId) || plans[2] || plans[0];
   const activeRole = ROLE_CHIPS[selectedRole] || ROLE_CHIPS[0];
   const activeCoach = LIVE_COACH_TIPS[coachIdx] || LIVE_COACH_TIPS[0];
 
@@ -487,7 +586,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
     }
   };
 
-  const handleBuy = (planName: string, type: PlanKey, priceValue: number) => {
+  const handleBuy = (planName: string, url: string, priceValue: number) => {
     const win = window as Window & { fbq?: (...args: unknown[]) => void };
     if (typeof window !== "undefined" && win.fbq) {
       win.fbq("track", "InitiateCheckout", {
@@ -497,7 +596,6 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
         currency: "IDR",
       });
     }
-    const url = paymentLinks[type];
     if (!url) {
       window.alert(
         isEn
@@ -598,7 +696,6 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
           </span>
         </div>
 
-        {/* 3D Living Briefing Ribbon */}
         <div className="gdc-3d-wrap mb-4">
           <div className="gdc-sheen-layer gdc-text-3d-extrude rounded-2xl border border-cyan-400/40 bg-gradient-to-r from-[#091522] via-[#0b2526] to-[#08121b] px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-[0_16px_34px_rgba(6,182,212,0.2)]">
             <button
@@ -653,7 +750,6 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
             : "Gabungkan validasi interaktif Smart-Assist AI dengan kurikulum fullstack dari nol—kredensial, kode, dan keputusan tetap di tanganmu."}
         </p>
 
-        {/* Interactive Role Chips */}
         <div className="mt-4 flex flex-wrap gap-1.5">
           {ROLE_CHIPS.map((chip, idx) => {
             const active = selectedRole === idx;
@@ -677,7 +773,6 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
           })}
         </div>
 
-        {/* 3D Tilt Sandbox Preview */}
         <div
           ref={sandboxRef}
           onMouseMove={handleSandboxMove}
@@ -1041,7 +1136,10 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
             </span>
             <button
               type="button"
-              onClick={() => setNeedsFullstack((v) => !v)}
+              onClick={() => {
+                setSelectedPlanId("premium");
+                setNeedsFullstack((v) => !v);
+              }}
               className={`px-3 py-1 rounded-full border text-[11px] font-bold transition ${
                 needsFullstack
                   ? "border-cyan-400 bg-cyan-500/15 text-cyan-300"
@@ -1052,7 +1150,10 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
             </button>
             <button
               type="button"
-              onClick={() => setNeedsAutomation((v) => !v)}
+              onClick={() => {
+                setSelectedPlanId("pro");
+                setNeedsAutomation((v) => !v);
+              }}
               className={`px-3 py-1 rounded-full border text-[11px] font-bold transition ${
                 needsAutomation
                   ? "border-emerald-400 bg-emerald-500/15 text-emerald-300"
@@ -1064,17 +1165,16 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {(["basic", "premium", "pro"] as PlanKey[]).map((key) => {
-              const p = plans[key];
-              const isSelected = selectedPlanKey === key;
+            {plans.map((p) => {
+              const isSelected = activePlanObj.id === p.id;
               return (
                 <div
-                  key={key}
-                  onClick={() => setSelectedPlanKey(key)}
+                  key={p.id}
+                  onClick={() => setSelectedPlanId(p.id)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) =>
-                    e.key === "Enter" && setSelectedPlanKey(key)
+                    e.key === "Enter" && setSelectedPlanId(p.id)
                   }
                   className={`gdc-sheen-layer cursor-pointer rounded-2xl border p-4 flex flex-col justify-between transition-all duration-200 ${
                     isSelected
@@ -1117,7 +1217,6 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
             })}
           </div>
 
-          {/* Order Summary Bar */}
           <div
             className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${panel}`}
           >
@@ -1140,7 +1239,7 @@ const GerbangDigitalComplete: React.FC<Props> = ({ isDarkMode, lang }) => {
               onClick={() =>
                 handleBuy(
                   activePlanObj.name,
-                  activePlanObj.key,
+                  activePlanObj.url,
                   activePlanObj.priceNum,
                 )
               }

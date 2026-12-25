@@ -42,6 +42,13 @@ interface HeroDocData {
   videoOrientation?: string;
 }
 
+interface PaymentLinksRevenueDoc {
+  proPrice?: number;
+  prices?: {
+    pro?: number;
+  };
+}
+
 interface MemberRecord {
   id: string;
   nama?: string;
@@ -420,13 +427,28 @@ const AdminDashboard = () => {
     let tempMembers: MemberRecord[] = [];
     let tempModules: CurriculumRecord[] = [];
     let tempProductsCount = 0;
+    let hargaPaketVIP = 890000;
 
     try {
       const [firestoreDb, firestoreMod] = await Promise.all([
         getDb(),
         import("firebase/firestore"),
       ]);
-      const { collection, getDocs, query, orderBy } = firestoreMod;
+      const { collection, doc, getDoc, getDocs, query, orderBy } = firestoreMod;
+
+      try {
+        const paySnap = await getDoc(doc(firestoreDb, "content", "payment_links"));
+        if (paySnap.exists()) {
+          const payData = paySnap.data() as PaymentLinksRevenueDoc;
+          const rawVipPrice = payData.proPrice ?? payData.prices?.pro;
+          const parsedVipPrice = Number(rawVipPrice);
+          if (Number.isFinite(parsedVipPrice) && parsedVipPrice > 0) {
+            hargaPaketVIP = Math.round(parsedVipPrice);
+          }
+        }
+      } catch (e) {
+        console.error("Gagal load harga VIP:", e);
+      }
 
       try {
         const memSnap = await getDocs(collection(firestoreDb, "users"));
@@ -463,7 +485,6 @@ const AdminDashboard = () => {
     }
 
     const realBuyers = tempMembers.filter((m) => m.status_bayar === "lunas");
-    const hargaPaketVIP = 890000;
     const realRevenue = realBuyers.length * hargaPaketVIP;
 
     const paidCounts = [0, 0, 0, 0, 0, 0, 0];

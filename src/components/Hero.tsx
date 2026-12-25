@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
-import { fetchHeroSectionsDoc } from "../lib/firebase";
+import { fetchHeroSectionsDoc, getDb } from "../lib/firebase";
 
 const GerbangDigitalComplete = lazy(() => import("./GerbangDigitalComplete"));
 
@@ -230,6 +230,7 @@ const Hero = () => {
   const darkMode = isDark ?? true;
 
   const [heroData, setHeroData] = useState<HeroData | null>(null);
+  const [starterPrice, setStarterPrice] = useState<number>(149000);
   const [spotlightIndex, setSpotlightIndex] = useState<number>(4);
   const [orbitAngle, setOrbitAngle] = useState<number>(0);
   const [isOrbitPaused, setIsOrbitPaused] = useState<boolean>(false);
@@ -449,6 +450,35 @@ const Hero = () => {
       window.clearTimeout(timer);
     };
   }, [isMobileLite]);
+
+  useEffect(() => {
+    let active = true;
+    const loadStarterPrice = async () => {
+      try {
+        const [db, { doc, getDoc }] = await Promise.all([
+          getDb(),
+          import("firebase/firestore"),
+        ]);
+        const snap = await getDoc(doc(db, "content", "payment_links"));
+        if (!active || !snap.exists()) return;
+        const data = snap.data() as {
+          basicPrice?: number;
+          prices?: { basic?: number };
+        };
+        const raw = data.basicPrice ?? data.prices?.basic;
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          setStarterPrice(Math.round(parsed));
+        }
+      } catch {
+        // pertahankan fallback 149000
+      }
+    };
+    loadStarterPrice();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handlePortraitError = () => {
     const stage = portraitStageRef.current;
@@ -1025,7 +1055,9 @@ const Hero = () => {
               </div>
               <div className="flex items-baseline gap-2 min-w-0">
                 <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap">
-                  Rp 149.000
+                  {isEn
+                    ? `IDR ${Math.round(starterPrice / 1000)}K`
+                    : `Rp ${starterPrice.toLocaleString("id-ID")}`}
                 </span>
                 <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate hidden sm:inline">
                   {isEn

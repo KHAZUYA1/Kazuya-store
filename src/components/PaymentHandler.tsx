@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   ShieldCheck,
   Lock,
@@ -12,6 +12,7 @@ interface PaymentProps {
   onClose: () => void;
   planName: string;
   paymentUrl: string;
+  priceLabel?: string;
 }
 
 const isSafeRedirectUrl = (url: string): boolean => {
@@ -29,36 +30,64 @@ const PaymentHandler: React.FC<PaymentProps> = ({
   onClose,
   planName,
   paymentUrl,
+  priceLabel,
 }) => {
   const [step, setStep] = useState(1);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+  const [openedNewTab, setOpenedNewTab] = useState(false);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const cardRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
+  const restoreScroll = useCallback(() => {
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+  }, []);
 
-      const timer1 = setTimeout(() => setStep(2), 700);
+  const handleClose = useCallback(() => {
+    restoreScroll();
+    setStep(1);
+    setPopupBlocked(false);
+    setOpenedNewTab(false);
+    onClose();
+  }, [onClose, restoreScroll]);
 
-      const timer2 = setTimeout(() => {
-        document.body.style.overflow = "unset";
-        if (isSafeRedirectUrl(paymentUrl)) {
-          window.location.href = paymentUrl;
-        } else {
-          onClose();
-        }
-      }, 1500);
-
-      return () => {
-        clearTimeout(timer1);
-        clearTimeout(timer2);
-        document.body.style.overflow = "unset";
-      };
-    } else {
-      setStep(1);
-      document.body.style.overflow = "unset";
+  const openInNewTab = useCallback(() => {
+    if (!isSafeRedirectUrl(paymentUrl)) {
+      handleClose();
+      return false;
     }
-  }, [isOpen, paymentUrl, onClose]);
+
+    const win = window.open(paymentUrl, "_blank", "noopener,noreferrer");
+    if (win) {
+      setOpenedNewTab(true);
+      setPopupBlocked(false);
+      window.setTimeout(() => {
+        handleClose();
+      }, 250);
+      return true;
+    }
+
+    setPopupBlocked(true);
+    return false;
+  }, [paymentUrl, handleClose]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      restoreScroll();
+      setStep(1);
+      setPopupBlocked(false);
+      setOpenedNewTab(false);
+      return;
+    }
+
+    document.body.style.overflow = "hidden";
+    const timer1 = window.setTimeout(() => setStep(2), 650);
+
+    return () => {
+      window.clearTimeout(timer1);
+      restoreScroll();
+    };
+  }, [isOpen, restoreScroll]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!cardRef.current) return;
@@ -75,6 +104,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
   return (
     <div
       style={{ perspective: "1200px" }}
+      onClick={handleClose}
       className="pay-font-clean fixed inset-0 z-[9999] flex items-center justify-center bg-[#04070c]/92 backdrop-blur-md p-4"
     >
       <style>{`
@@ -102,6 +132,7 @@ const PaymentHandler: React.FC<PaymentProps> = ({
 
       <div
         ref={cardRef}
+        onClick={(e) => e.stopPropagation()}
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setTilt({ x: 0, y: 0 })}
         style={{
@@ -110,7 +141,6 @@ const PaymentHandler: React.FC<PaymentProps> = ({
         }}
         className="pay-sheen bg-white dark:bg-[#0c121b] rounded-2xl sm:rounded-[1.75rem] shadow-[0_24px_64px_rgba(6,182,212,0.22)] max-w-md w-full p-6 sm:p-8 border border-cyan-400/30 relative overflow-hidden transition-transform duration-200 ease-out"
       >
-        {/* Progress Bar Atas */}
         <div className="absolute top-0 left-0 w-full h-1 bg-slate-200 dark:bg-white/10 overflow-hidden">
           <div
             className={`h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-700 ${
@@ -120,12 +150,10 @@ const PaymentHandler: React.FC<PaymentProps> = ({
         </div>
 
         <div className="text-center space-y-5 relative z-10">
-          {/* Domain Pill */}
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider bg-cyan-500/10 text-cyan-300 border border-cyan-400/25">
-            gerbangdigital.com · step {step}/2
+            gerbangdigital.my.id · step {step}/2
           </div>
 
-          {/* ICON ANIMASI 3D */}
           <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
             {step === 1 && (
               <div className="absolute inset-0 border-4 border-cyan-500/20 border-t-cyan-400 rounded-full animate-spin" />
@@ -142,27 +170,36 @@ const PaymentHandler: React.FC<PaymentProps> = ({
             </div>
           </div>
 
-          {/* TEKS PROSES */}
           <div className="space-y-1.5">
             <h3 className="pay-font-artistic italic font-bold text-2xl sm:text-[26px] text-slate-900 dark:text-white leading-tight pr-1">
-              {step === 1 ? "Menyiapkan Akses..." : "Mengarahkan ke Pembayaran"}
+              {openedNewTab
+                ? "Tab Pembayaran Dibuka"
+                : step === 1
+                  ? "Menyiapkan Akses..."
+                  : "Siap ke Halaman Pembayaran"}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium line-clamp-1">
-              {step === 1 ? (
-                "Koneksi terenkripsi & terverifikasi..."
-              ) : (
-                <>
-                  Paket:{" "}
-                  <span className="pay-font-artistic italic font-bold text-emerald-400">
-                    {planName || "Blueprint Access"}
-                  </span>
-                </>
+              Paket:{" "}
+              <span className="pay-font-artistic italic font-bold text-emerald-400">
+                {planName || "Blueprint Access"}
+              </span>
+              {priceLabel && (
+                <span className="ml-1.5 font-mono font-bold text-cyan-300">
+                  ({priceLabel})
+                </span>
               )}
             </p>
           </div>
 
-          {/* BADGE KEPERCAYAAN */}
           <div className="bg-slate-50 dark:bg-[#101720] p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 text-left space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                Nominal Paket
+              </span>
+              <span className="font-mono font-extrabold text-emerald-400">
+                {priceLabel || "Sesuai Link Midtrans"}
+              </span>
+            </div>
             <div className="flex items-center gap-3">
               <CheckCircle size={16} className="text-emerald-400 shrink-0" />
               <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
@@ -177,23 +214,30 @@ const PaymentHandler: React.FC<PaymentProps> = ({
             </div>
           </div>
 
-          {/* TOMBOL AKSI */}
           <div className="space-y-2">
-            {canOpenDirect && (
+            {canOpenDirect ? (
               <a
                 href={paymentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => {
+                  e.preventDefault();
+                  openInNewTab();
+                }}
                 className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition shadow-[0_10px_24px_rgba(16,185,129,0.25)]"
               >
                 <ExternalLink size={15} />
-                Buka Halaman Pembayaran Sekarang
+                Buka Pembayaran di Tab Baru
               </a>
+            ) : (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                Link pembayaran belum disetel di Admin Console.
+              </div>
             )}
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="group flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:bg-slate-50 dark:hover:bg-white/5 transition-all active:scale-95"
             >
               <ArrowLeft
@@ -204,8 +248,10 @@ const PaymentHandler: React.FC<PaymentProps> = ({
             </button>
           </div>
 
-          <p className="text-[10px] font-mono text-slate-400 animate-pulse">
-            Otomatis dialihkan dalam beberapa detik...
+          <p className="text-[10px] font-mono text-slate-400">
+            {popupBlocked
+              ? "Pop-up diblokir. Tekan lama link atau izinkan pop-up untuk gerbangdigital.my.id."
+              : "Midtrans terbuka di tab baru; halaman utama tetap aman."}
           </p>
         </div>
       </div>

@@ -4,14 +4,47 @@ import { uploadBrandLogo } from '../../utils/storageUpload';
 import {
   Save, Globe, MessageCircle, Type, CreditCard, Link,
   CheckCircle, AlertCircle, Mail, Image as ImageIcon,
-  PlayCircle, Upload
+  PlayCircle, Upload, Plus, Trash2
 } from 'lucide-react';
 
-interface PaymentLinksState {
+export interface CustomPaymentLink {
+  id: string;
+  label: string;
+  url: string;
+  price: number;
+  active: boolean;
+}
+
+export interface PaymentLinksState {
   basic: string;
   premium: string;
   pro: string;
+  basicPrice: number;
+  premiumPrice: number;
+  proPrice: number;
+  customLinks: CustomPaymentLink[];
 }
+
+interface PaymentLinksDoc extends Partial<PaymentLinksState> {
+  prices?: {
+    basic?: number;
+    premium?: number;
+    pro?: number;
+  };
+}
+
+const DEFAULT_PAYMENT_LINKS: PaymentLinksState = {
+  basic: '',
+  premium: '',
+  pro: '',
+  basicPrice: 149000,
+  premiumPrice: 399000,
+  proPrice: 890000,
+  customLinks: []
+};
+
+const formatRupiah = (amount: number) =>
+  `Rp ${Math.max(0, Number(amount) || 0).toLocaleString('id-ID')}`;
 
 const AdminGeneralSettings = () => {
   const [loading, setLoading] = useState(false);
@@ -19,7 +52,6 @@ const AdminGeneralSettings = () => {
   const [success, setSuccess] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
-  // --- STATE 1: DATA IDENTITAS ---
   const [generalData, setGeneralData] = useState({
     siteName: '',
     brandSymbol: '',
@@ -29,20 +61,16 @@ const AdminGeneralSettings = () => {
     logoUrl: ''
   });
 
-  // --- STATE 2: LINK PEMBAYARAN ---
-  const [paymentLinks, setPaymentLinks] = useState<PaymentLinksState>({
-    basic: '',
-    premium: '',
-    pro: ''
-  });
+  const [paymentLinks, setPaymentLinks] = useState<PaymentLinksState>(DEFAULT_PAYMENT_LINKS);
+  const [newLinkLabel, setNewLinkLabel] = useState('');
+  const [newLinkUrl, setNewLinkUrl] = useState('');
+  const [newLinkPrice, setNewLinkPrice] = useState<string>('');
 
-  // --- STATE 3: LINK VIDEO / MODUL GRATIS ---
   const [freeVideoLinks, setFreeVideoLinks] = useState({
     link_modul_1: '',
     link_modul_2: ''
   });
 
-  // 1. Fetch Data saat Load
   useEffect(() => {
     let active = true;
 
@@ -60,11 +88,25 @@ const AdminGeneralSettings = () => {
 
         const paySnap = await getDoc(doc(firestoreDb, 'content', 'payment_links'));
         if (active && paySnap.exists()) {
-          const payData = paySnap.data() as Partial<PaymentLinksState>;
+          const payData = paySnap.data() as PaymentLinksDoc;
+          const normalizedCustom: CustomPaymentLink[] = Array.isArray(payData.customLinks)
+            ? payData.customLinks.map((item, idx) => ({
+                id: item?.id || `custom-${idx}`,
+                label: item?.label || 'Link Tambahan',
+                url: item?.url || '',
+                price: Math.max(0, Number(item?.price) || 0),
+                active: item?.active !== false
+              }))
+            : [];
+
           setPaymentLinks({
             basic: payData.basic || '',
             premium: payData.premium || '',
-            pro: payData.pro || ''
+            pro: payData.pro || '',
+            basicPrice: Number(payData.basicPrice ?? payData.prices?.basic ?? 149000) || 0,
+            premiumPrice: Number(payData.premiumPrice ?? payData.prices?.premium ?? 399000) || 0,
+            proPrice: Number(payData.proPrice ?? payData.prices?.pro ?? 890000) || 0,
+            customLinks: normalizedCustom
           });
         }
 
@@ -87,7 +129,6 @@ const AdminGeneralSettings = () => {
     };
   }, []);
 
-  // Upload Logo ke Firebase Storage
   const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -111,7 +152,50 @@ const AdminGeneralSettings = () => {
     }
   };
 
-  // 2. Simpan Perubahan
+  const handleAddCustomLink = () => {
+    const cleanUrl = newLinkUrl.trim();
+    if (!cleanUrl) {
+      alert('Masukkan URL link pembayaran terlebih dahulu.');
+      return;
+    }
+
+    const nextItem: CustomPaymentLink = {
+      id: `link-${Date.now()}`,
+      label: newLinkLabel.trim() || 'Paket Tambahan',
+      url: cleanUrl,
+      price: Math.max(0, Number(newLinkPrice) || 0),
+      active: true
+    };
+
+    setPaymentLinks((prev) => ({
+      ...prev,
+      customLinks: [...prev.customLinks, nextItem]
+    }));
+
+    setNewLinkLabel('');
+    setNewLinkUrl('');
+    setNewLinkPrice('');
+  };
+
+  const handleUpdateCustomLink = (
+    id: string,
+    patch: Partial<CustomPaymentLink>
+  ) => {
+    setPaymentLinks((prev) => ({
+      ...prev,
+      customLinks: prev.customLinks.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      )
+    }));
+  };
+
+  const handleRemoveCustomLink = (id: string) => {
+    setPaymentLinks((prev) => ({
+      ...prev,
+      customLinks: prev.customLinks.filter((item) => item.id !== id)
+    }));
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -129,8 +213,36 @@ const AdminGeneralSettings = () => {
         import('firebase/firestore')
       ]);
 
-      await setDoc(doc(firestoreDb, 'content', 'general_settings'), generalData);
-      await setDoc(doc(firestoreDb, 'content', 'payment_links'), paymentLinks);
+      const normalizedPaymentPayload: PaymentLinksState = {
+        basic: paymentLinks.basic.trim(),
+        premium: paymentLinks.premium.trim(),
+        pro: paymentLinks.pro.trim(),
+        basicPrice: Math.max(0, Number(paymentLinks.basicPrice) || 0),
+        premiumPrice: Math.max(0, Number(paymentLinks.premiumPrice) || 0),
+        proPrice: Math.max(0, Number(paymentLinks.proPrice) || 0),
+        customLinks: paymentLinks.customLinks.map((item) => ({
+          id: item.id,
+          label: item.label.trim() || 'Paket Tambahan',
+          url: item.url.trim(),
+          price: Math.max(0, Number(item.price) || 0),
+          active: Boolean(item.active)
+        }))
+      };
+
+      await setDoc(doc(firestoreDb, 'content', 'general_settings'), generalData, { merge: true });
+      await setDoc(
+        doc(firestoreDb, 'content', 'payment_links'),
+        {
+          ...normalizedPaymentPayload,
+          prices: {
+            basic: normalizedPaymentPayload.basicPrice,
+            premium: normalizedPaymentPayload.premiumPrice,
+            pro: normalizedPaymentPayload.proPrice
+          },
+          updatedAt: Date.now()
+        },
+        { merge: true }
+      );
 
       await setDoc(
         doc(firestoreDb, 'settings', 'kurikulum'),
@@ -141,6 +253,7 @@ const AdminGeneralSettings = () => {
         { merge: true }
       );
 
+      setPaymentLinks(normalizedPaymentPayload);
       setSuccess(true);
       window.setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
@@ -154,49 +267,106 @@ const AdminGeneralSettings = () => {
   const isBusy = loading || uploadingLogo;
 
   return (
-    <form onSubmit={handleSave} className="space-y-8 animate-fade-in pb-10">
+    <form onSubmit={handleSave} className="max-w-4xl mx-auto space-y-4 text-xs pb-14">
 
       {/* --- BAGIAN 1: IDENTITAS WEBSITE --- */}
-      <div className="bg-slate-800/50 p-6 md:p-8 rounded-2xl border border-slate-700">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-4 mb-6">
-          <Globe className="text-blue-400" /> Identitas Website
+      <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700 space-y-3">
+        <h2 className="text-sm font-bold text-white flex items-center gap-1.5 border-b border-slate-700/80 pb-2">
+          <Globe size={15} className="text-blue-400" /> Identitas Website
         </h2>
 
-        <div className="grid gap-6">
-          {/* Nama Toko */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Nama Toko / Brand</label>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Nama Toko / Brand</label>
             <div className="relative">
-              <Globe className="absolute left-4 top-3.5 text-slate-500" size={18} />
+              <Globe className="absolute left-3 top-2.5 text-slate-500" size={14} />
               <input
                 value={generalData.siteName}
                 onChange={(e) => setGeneralData({ ...generalData, siteName: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                placeholder="Contoh: Gerbang Digital"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 pl-8 pr-3 text-xs text-white focus:outline-none focus:border-blue-500"
+                placeholder="Gerbang Digital"
               />
             </div>
           </div>
 
-          {/* Simbol Kotak Brand (Opsional) */}
           <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">
-              Simbol Kotak Brand (Opsional)
-            </label>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Simbol Brand (Opsional)</label>
             <input
               type="text"
               maxLength={4}
               value={generalData.brandSymbol || ''}
               onChange={(e) => setGeneralData({ ...generalData, brandSymbol: e.target.value })}
-              className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 px-4 text-white focus:outline-none focus:border-cyan-500 transition-colors"
-              placeholder="Kosongkan dulu atau isi simbol/huruf/emoji pengganti kotak brand..."
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 px-3 text-xs text-white focus:outline-none focus:border-cyan-500"
+              placeholder="Huruf / emoji"
             />
           </div>
 
-          {/* LOGO KOMBINASI: UPLOAD FIREBASE STORAGE & LINK URL */}
-          <div className="p-4 bg-slate-900/60 border border-slate-700 rounded-xl space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="block text-sm font-bold text-slate-200">
-                Logo Website (Upload ke Firebase atau Pakai Link URL)
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Email Official</label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-2.5 text-pink-500" size={14} />
+              <input
+                value={generalData.email}
+                onChange={(e) => setGeneralData({ ...generalData, email: e.target.value })}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 pl-8 pr-3 text-xs text-white focus:outline-none focus:border-pink-500"
+                placeholder="admin@gerbangdigital.my.id"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">WhatsApp Admin (62...)</label>
+            <div className="relative">
+              <MessageCircle className="absolute left-3 top-2.5 text-green-500" size={14} />
+              <input
+                value={generalData.whatsapp}
+                onChange={(e) => setGeneralData({ ...generalData, whatsapp: e.target.value })}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 pl-8 pr-3 text-xs text-white focus:outline-none focus:border-green-500"
+                placeholder="62812345678"
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Teks Footer</label>
+            <div className="relative">
+              <Type className="absolute left-3 top-2.5 text-slate-500" size={14} />
+              <input
+                value={generalData.footerText}
+                onChange={(e) => setGeneralData({ ...generalData, footerText: e.target.value })}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 pl-8 pr-3 text-xs text-white focus:outline-none focus:border-blue-500"
+                placeholder="© 2026 Gerbang Digital Technology"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Logo */}
+        <div className="p-3 bg-slate-900/70 border border-slate-700/80 rounded-lg flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+          <div className="w-16 h-12 bg-slate-950 border border-slate-700 rounded-lg flex items-center justify-center overflow-hidden shrink-0">
+            {generalData.logoUrl && !logoError ? (
+              <img
+                src={generalData.logoUrl}
+                alt="Preview Logo"
+                className="max-h-10 max-w-14 object-contain"
+                onError={() => setLogoError(true)}
+              />
+            ) : (
+              <span className="text-[10px] text-slate-500">{uploadingLogo ? '...' : 'Logo'}</span>
+            )}
+          </div>
+
+          <div className="flex-1 w-full space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-300 cursor-pointer">
+                <Upload size={12} /> Upload Logo
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingLogo}
+                  onChange={handleLogoFileUpload}
+                  className="hidden"
+                />
               </label>
               {generalData.logoUrl && (
                 <button
@@ -205,225 +375,277 @@ const AdminGeneralSettings = () => {
                     setLogoError(false);
                     setGeneralData({ ...generalData, logoUrl: '' });
                   }}
-                  className="text-xs text-rose-400 hover:underline"
+                  className="text-[10px] text-rose-400 hover:underline"
                 >
-                  Hapus Logo
+                  Hapus
                 </button>
               )}
             </div>
-
-            <div className="flex flex-col sm:flex-row gap-4 items-start">
-              {/* Kotak Preview */}
-              <div className="w-28 h-20 bg-slate-900 border border-slate-700 rounded-xl flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
-                {generalData.logoUrl && !logoError ? (
-                  <img
-                    src={generalData.logoUrl}
-                    alt="Preview Logo"
-                    className="max-h-16 max-w-24 object-contain drop-shadow"
-                    onError={() => setLogoError(true)}
-                  />
-                ) : (
-                  <span className="text-[11px] text-slate-500 text-center px-2">
-                    {uploadingLogo ? 'Uploading...' : 'Preview Logo'}
-                  </span>
-                )}
-              </div>
-
-              {/* Kontrol Upload + Input URL */}
-              <div className="flex-1 w-full space-y-3">
-                <div>
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-300 mb-1.5">
-                    <Upload size={14} /> Upload File Logo ke Firebase Storage
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={uploadingLogo}
-                    onChange={handleLogoFileUpload}
-                    className="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-purple-600 file:text-white hover:file:bg-purple-500 cursor-pointer disabled:opacity-50"
-                  />
-                  {uploadingLogo && (
-                    <p className="text-xs text-purple-300 mt-1">
-                      Mengunggah file logo ke Firebase Storage...
-                    </p>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <ImageIcon className="absolute left-4 top-3 text-purple-400" size={18} />
-                  <input
-                    value={generalData.logoUrl}
-                    onChange={(e) => {
-                      setLogoError(false);
-                      setGeneralData({ ...generalData, logoUrl: e.target.value });
-                    }}
-                    className="w-full bg-slate-900 border border-slate-600 rounded-xl py-2.5 pl-12 pr-4 text-xs sm:text-sm text-white focus:outline-none focus:border-purple-500 transition-colors"
-                    placeholder="URL Firebase Storage otomatis terisi atau masukkan link gambar..."
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Email Official */}
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Email Official</label>
             <div className="relative">
-              <Mail className="absolute left-4 top-3.5 text-pink-500" size={18} />
+              <ImageIcon className="absolute left-2.5 top-2 text-purple-400" size={13} />
               <input
-                value={generalData.email}
-                onChange={(e) => setGeneralData({ ...generalData, email: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-pink-500 transition-colors"
-                placeholder="Contoh: admin@gerbangdigital.my.id"
-              />
-            </div>
-          </div>
-
-          {/* WhatsApp */}
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Nomor WhatsApp Admin (Format: 62...)</label>
-            <div className="relative">
-              <MessageCircle className="absolute left-4 top-3.5 text-green-500" size={18} />
-              <input
-                value={generalData.whatsapp}
-                onChange={(e) => setGeneralData({ ...generalData, whatsapp: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-green-500 transition-colors"
-                placeholder="Contoh: 62812345678"
-              />
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Teks Footer (Copyright)</label>
-            <div className="relative">
-              <Type className="absolute left-4 top-3.5 text-slate-500" size={18} />
-              <input
-                value={generalData.footerText}
-                onChange={(e) => setGeneralData({ ...generalData, footerText: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                placeholder="Contoh: © 2026 Gerbang Digital Technology"
+                value={generalData.logoUrl}
+                onChange={(e) => {
+                  setLogoError(false);
+                  setGeneralData({ ...generalData, logoUrl: e.target.value });
+                }}
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg py-1.5 pl-7 pr-2.5 text-[11px] text-white focus:outline-none focus:border-purple-500"
+                placeholder="URL logo Firebase Storage..."
               />
             </div>
           </div>
         </div>
       </div>
 
-      {/* --- PENGATURAN VIDEO GRATIS --- */}
-      <div className="bg-slate-800/50 p-6 md:p-8 rounded-2xl border border-slate-700">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-4 mb-6">
-          <PlayCircle className="text-green-400" /> Link Akses Modul Gratis (Trial)
+      {/* --- VIDEO MODUL GRATIS --- */}
+      <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700 space-y-3">
+        <h2 className="text-sm font-bold text-white flex items-center gap-1.5 border-b border-slate-700/80 pb-2">
+          <PlayCircle size={15} className="text-green-400" /> Link Modul Gratis
         </h2>
-
-        <div className="space-y-6">
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Link Video Modul 1 (Mindset)</label>
-            <div className="relative">
-              <Link className="absolute left-4 top-3.5 text-slate-500" size={18} />
-              <input
-                type="text"
-                placeholder="Masukkan link YouTube / Drive / File..."
-                value={freeVideoLinks.link_modul_1}
-                onChange={(e) => setFreeVideoLinks({ ...freeVideoLinks, link_modul_1: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-green-500 transition-colors"
-              />
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="relative">
+            <Link className="absolute left-3 top-2.5 text-slate-500" size={13} />
+            <input
+              type="text"
+              placeholder="Video Modul 1 (Mindset)"
+              value={freeVideoLinks.link_modul_1}
+              onChange={(e) => setFreeVideoLinks({ ...freeVideoLinks, link_modul_1: e.target.value })}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 pl-8 pr-3 text-xs text-white focus:outline-none focus:border-green-500"
+            />
           </div>
-
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Link Video Modul 2 (Instalasi Tools)</label>
-            <div className="relative">
-              <Link className="absolute left-4 top-3.5 text-slate-500" size={18} />
-              <input
-                type="text"
-                placeholder="Masukkan link YouTube / Drive / File..."
-                value={freeVideoLinks.link_modul_2}
-                onChange={(e) => setFreeVideoLinks({ ...freeVideoLinks, link_modul_2: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-green-500 transition-colors"
-              />
-            </div>
+          <div className="relative">
+            <Link className="absolute left-3 top-2.5 text-slate-500" size={13} />
+            <input
+              type="text"
+              placeholder="Video Modul 2 (Instalasi)"
+              value={freeVideoLinks.link_modul_2}
+              onChange={(e) => setFreeVideoLinks({ ...freeVideoLinks, link_modul_2: e.target.value })}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 pl-8 pr-3 text-xs text-white focus:outline-none focus:border-green-500"
+            />
           </div>
         </div>
       </div>
 
-      {/* --- BAGIAN 2: PENGATURAN PEMBAYARAN (LINK) --- */}
-      <div className="bg-slate-800/50 p-6 md:p-8 rounded-2xl border border-slate-700">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-4 mb-6">
-          <CreditCard className="text-cyan-400" /> Link Pembayaran (Midtrans)
-        </h2>
+      {/* --- BAGIAN 2: LINK PEMBAYARAN & HARGA --- */}
+      <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2">
+          <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
+            <CreditCard size={15} className="text-cyan-400" /> Link Pembayaran (Midtrans) & Harga
+          </h2>
+          <span className="text-[10px] text-slate-400 font-mono">content/payment_links</span>
+        </div>
 
-        <div className="space-y-6">
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Link Paket STARTER (Basic)</label>
-            <div className="relative">
-              <Link className="absolute left-4 top-3.5 text-slate-500" size={18} />
+        <div className="space-y-2.5">
+          {/* STARTER */}
+          <div className="p-3 bg-slate-900/70 rounded-lg border border-slate-700/80 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-200">STARTER (Basic)</span>
+              <span className="font-bold text-emerald-400">{formatRupiah(paymentLinks.basicPrice)}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="relative sm:col-span-8">
+                <Link className="absolute left-2.5 top-2 text-slate-500" size={13} />
+                <input
+                  type="text"
+                  placeholder="https://app.midtrans.com/payment-links/..."
+                  value={paymentLinks.basic}
+                  onChange={(e) => setPaymentLinks({ ...paymentLinks, basic: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg py-1.5 pl-7 pr-2.5 text-[11px] text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
               <input
-                type="text"
-                placeholder="https://app.midtrans.com/payment-links/..."
-                value={paymentLinks.basic}
-                onChange={(e) => setPaymentLinks({ ...paymentLinks, basic: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-cyan-500 transition-colors"
+                type="number"
+                min={0}
+                step={1000}
+                value={paymentLinks.basicPrice}
+                onChange={(e) =>
+                  setPaymentLinks({ ...paymentLinks, basicPrice: Math.max(0, Number(e.target.value) || 0) })
+                }
+                className="sm:col-span-4 bg-slate-950 border border-slate-700 rounded-lg py-1.5 px-2.5 text-[11px] font-bold text-emerald-300"
+                placeholder="Harga Rp"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-bold text-slate-300 mb-2">Link Paket BUILDER (Premium)</label>
-            <div className="relative">
-              <Link className="absolute left-4 top-3.5 text-slate-500" size={18} />
+          {/* BUILDER */}
+          <div className="p-3 bg-slate-900/70 rounded-lg border border-slate-700/80 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-200">BUILDER (Premium)</span>
+              <span className="font-bold text-emerald-400">{formatRupiah(paymentLinks.premiumPrice)}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="relative sm:col-span-8">
+                <Link className="absolute left-2.5 top-2 text-slate-500" size={13} />
+                <input
+                  type="text"
+                  placeholder="https://app.midtrans.com/payment-links/..."
+                  value={paymentLinks.premium}
+                  onChange={(e) => setPaymentLinks({ ...paymentLinks, premium: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg py-1.5 pl-7 pr-2.5 text-[11px] text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
               <input
-                type="text"
-                placeholder="https://app.midtrans.com/payment-links/..."
-                value={paymentLinks.premium}
-                onChange={(e) => setPaymentLinks({ ...paymentLinks, premium: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-600 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-cyan-500 transition-colors"
+                type="number"
+                min={0}
+                step={1000}
+                value={paymentLinks.premiumPrice}
+                onChange={(e) =>
+                  setPaymentLinks({ ...paymentLinks, premiumPrice: Math.max(0, Number(e.target.value) || 0) })
+                }
+                className="sm:col-span-4 bg-slate-950 border border-slate-700 rounded-lg py-1.5 px-2.5 text-[11px] font-bold text-emerald-300"
+                placeholder="Harga Rp"
               />
             </div>
           </div>
 
-          <div className="p-4 bg-gradient-to-r from-yellow-500/10 to-orange-500/10 rounded-xl border border-yellow-500/30">
-            <label className="block text-sm font-bold text-yellow-400 mb-2 flex items-center gap-2">
-              👑 Link Paket BUSINESS OWNER (VIP)
-            </label>
-            <div className="relative">
-              <Link className="absolute left-4 top-3.5 text-yellow-600" size={18} />
+          {/* VIP */}
+          <div className="p-3 bg-amber-500/10 rounded-lg border border-amber-500/35 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-amber-300">👑 BUSINESS OWNER (VIP)</span>
+              <span className="font-bold text-amber-200">{formatRupiah(paymentLinks.proPrice)}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="relative sm:col-span-8">
+                <Link className="absolute left-2.5 top-2 text-amber-500" size={13} />
+                <input
+                  type="text"
+                  placeholder="https://app.midtrans.com/payment-links/..."
+                  value={paymentLinks.pro}
+                  onChange={(e) => setPaymentLinks({ ...paymentLinks, pro: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/45 rounded-lg py-1.5 pl-7 pr-2.5 text-[11px] text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
               <input
-                type="text"
-                placeholder="https://app.midtrans.com/payment-links/..."
-                value={paymentLinks.pro}
-                onChange={(e) => setPaymentLinks({ ...paymentLinks, pro: e.target.value })}
-                className="w-full bg-slate-900 border border-yellow-500/50 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-yellow-500 transition-colors shadow-[0_0_15px_rgba(234,179,8,0.1)]"
+                type="number"
+                min={0}
+                step={1000}
+                value={paymentLinks.proPrice}
+                onChange={(e) =>
+                  setPaymentLinks({ ...paymentLinks, proPrice: Math.max(0, Number(e.target.value) || 0) })
+                }
+                className="sm:col-span-4 bg-slate-950 border border-amber-500/45 rounded-lg py-1.5 px-2.5 text-[11px] font-bold text-amber-200"
+                placeholder="Harga Rp"
               />
             </div>
-            <p className="text-xs text-slate-400 mt-2 flex items-center gap-1">
-              <AlertCircle size={12} /> Pastikan link ini aktif dan nominalnya sesuai (Rp 890.000)
+            <p className="text-[10px] text-slate-400 flex items-center gap-1">
+              <AlertCircle size={11} /> Samakan nominal dengan Midtrans ({formatRupiah(paymentLinks.proPrice)})
             </p>
           </div>
+
+          {/* LINK TAMBAHAN */}
+          {paymentLinks.customLinks.length > 0 && (
+            <div className="space-y-2 pt-1">
+              {paymentLinks.customLinks.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-2.5 bg-slate-900/80 rounded-lg border border-cyan-500/25 space-y-1.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={item.label}
+                      onChange={(e) => handleUpdateCustomLink(item.id, { label: e.target.value })}
+                      className="flex-1 bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1 text-[11px] font-semibold text-white"
+                      placeholder="Label"
+                    />
+                    <label className="inline-flex items-center gap-1 text-[10px] text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={item.active}
+                        onChange={(e) => handleUpdateCustomLink(item.id, { active: e.target.checked })}
+                        className="accent-emerald-500"
+                      />
+                      Aktif
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCustomLink(item.id)}
+                      className="p-1 rounded bg-rose-500/15 text-rose-300 hover:bg-rose-500/25"
+                      title="Hapus"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      value={item.url}
+                      onChange={(e) => handleUpdateCustomLink(item.id, { url: e.target.value })}
+                      className="sm:col-span-8 bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1 text-[11px] text-amber-200"
+                      placeholder="URL pembayaran"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={item.price}
+                      onChange={(e) =>
+                        handleUpdateCustomLink(item.id, { price: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      className="sm:col-span-4 bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1 text-[11px] font-bold text-emerald-300"
+                      placeholder="Harga Rp"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* TAMBAH LINK BARU */}
+          <div className="p-2.5 bg-slate-950/60 rounded-lg border border-dashed border-cyan-500/40 space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input
+                type="text"
+                value={newLinkLabel}
+                onChange={(e) => setNewLinkLabel(e.target.value)}
+                className="sm:col-span-3 bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] text-white"
+                placeholder="Label promo"
+              />
+              <input
+                type="text"
+                value={newLinkUrl}
+                onChange={(e) => setNewLinkUrl(e.target.value)}
+                className="sm:col-span-6 bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] text-white"
+                placeholder="https://app.midtrans.com/payment-links/..."
+              />
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                value={newLinkPrice}
+                onChange={(e) => setNewLinkPrice(e.target.value)}
+                className="sm:col-span-3 bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] text-white"
+                placeholder="Harga Rp"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleAddCustomLink}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 text-[11px] font-semibold"
+            >
+              <Plus size={12} /> Tambah Link
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* --- TOMBOL SIMPAN --- */}
-      <div className="sticky bottom-4 z-20 flex justify-end">
+      {/* --- SIMPAN --- */}
+      <div className="sticky bottom-3 z-20 flex justify-end">
         <button
           type="submit"
           disabled={isBusy}
-          className="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold py-4 px-10 rounded-2xl shadow-xl hover:shadow-cyan-500/20 transition-all transform hover:scale-105 flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold py-2.5 px-5 rounded-xl shadow-lg text-xs flex items-center gap-2 disabled:opacity-50"
         >
-          {uploadingLogo
-            ? 'Mengunggah Logo...'
-            : loading
-              ? 'Menyimpan...'
-              : <><Save size={20} /> SIMPAN SEMUA PERUBAHAN</>}
+          <Save size={15} />
+          {uploadingLogo ? 'Upload...' : loading ? 'Menyimpan...' : 'SIMPAN SEMUA PERUBAHAN'}
         </button>
       </div>
 
-      {/* Notifikasi Sukses */}
       {success && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 bg-green-500 text-white px-6 py-3 rounded-full shadow-2xl flex items-center gap-2 animate-bounce z-50">
-          <CheckCircle size={20} /> Data Berhasil Disimpan!
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-emerald-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-full shadow-xl flex items-center gap-1.5 z-50">
+          <CheckCircle size={15} /> Data Berhasil Disimpan!
         </div>
       )}
-
     </form>
   );
 };
