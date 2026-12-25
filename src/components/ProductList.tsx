@@ -33,6 +33,24 @@ const isNativeVideo = (url: string) => {
   );
 };
 
+const normalizeSafeExternalUrl = (url?: string): string | null => {
+  const raw = (url || "").trim();
+  if (!raw) return null;
+  const candidate =
+    raw.startsWith("app.midtrans.com/") || raw.startsWith("checkout.midtrans.com/")
+      ? `https://${raw}`
+      : raw;
+  try {
+    const parsed = new URL(candidate, window.location.origin);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
 // Merapikan potongan kata tanpa menghapus Enter / baris baru / alignment dari editor
 export const formatProductDescription = (rawText?: string): string => {
   if (!rawText || !rawText.trim()) {
@@ -284,6 +302,7 @@ const ProductModal = ({
 }) => {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
+  // Kunci scroll hanya saat modal terbuka/ditutup (tidak reset saat zoom gambar)
   useEffect(() => {
     const html = document.documentElement;
     const body = document.body;
@@ -303,16 +322,7 @@ const ProductModal = ({
     body.style.width = "100%";
     body.style.overscrollBehavior = "none";
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (lightboxImage) setLightboxImage(null);
-        else onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       html.style.overflow = prevHtmlOverflow;
       body.style.overflow = prevBodyOverflow;
       body.style.position = prevBodyPosition;
@@ -321,6 +331,18 @@ const ProductModal = ({
       body.style.overscrollBehavior = prevOverscroll;
       window.scrollTo(0, scrollY);
     };
+  }, []);
+
+  // Handler Escape terpisah untuk lightbox dan modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (lightboxImage) setLightboxImage(null);
+        else onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, lightboxImage]);
 
   const ytEmbedUrl = p.videoUrl ? getEmbedUrl(p.videoUrl) : null;
@@ -352,18 +374,22 @@ const ProductModal = ({
     window.open(
       `https://wa.me/6282270189045?text=${encodeURIComponent(message)}`,
       "_blank",
+      "noopener,noreferrer",
     );
   };
 
   const handleDirectBuy = () => {
-    if (p.paymentLink) window.open(p.paymentLink, "_blank");
-    else {
-      const message = `${t("waBuy") || "Halo, saya ingin mengambil akses"} ${p.name}`;
-      window.open(
-        `https://wa.me/6282270189045?text=${encodeURIComponent(message)}`,
-        "_blank",
-      );
+    const safeLink = normalizeSafeExternalUrl(p.paymentLink);
+    if (safeLink) {
+      window.open(safeLink, "_blank", "noopener,noreferrer");
+      return;
     }
+    const message = `${t("waBuy") || "Halo, saya ingin mengambil akses"} ${p.name}`;
+    window.open(
+      `https://wa.me/6282270189045?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
   };
 
   const hasDiscount = Boolean(p && p.fakePrice && p.fakePrice > p.price);
@@ -401,9 +427,13 @@ const ProductModal = ({
       <div
         role="dialog"
         aria-modal="true"
+        onClick={onClose}
         className="pl-font-clean fixed inset-0 z-[2147483000] flex items-center justify-center bg-black/95 backdrop-blur-sm p-0 md:p-6 overscroll-contain"
       >
-        <div className="relative bg-white dark:bg-[#0c121b] w-full md:max-w-5xl lg:max-w-6xl h-[100dvh] md:h-[90vh] md:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-cyan-400/25">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative bg-white dark:bg-[#0c121b] w-full md:max-w-5xl lg:max-w-6xl h-[100dvh] md:h-[90vh] md:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-cyan-400/25"
+        >
           <div className="shrink-0 z-30 flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:py-3.5 bg-white/95 dark:bg-[#09111b]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
             <button
               type="button"
@@ -604,7 +634,7 @@ const ProductList = () => {
 
       setSelectedProduct((prev) => {
         if (!prev) return null;
-        return data.find((item) => item.id === prev.id) || prev;
+        return data.find((item) => item.id === prev.id) || null;
       });
     } catch (error) {
       console.error("Error:", error);
@@ -649,9 +679,10 @@ const ProductList = () => {
 
   const onEdit = (p: Product) => setEditingProduct(p);
   const onDelete = (id: string) =>
-    handleDeleteProduct(id, () =>
-      setProducts((prev) => prev.filter((p) => p.id !== id)),
-    );
+    handleDeleteProduct(id, () => {
+      setProducts((prev) => prev.filter((item) => item.id !== id));
+      setSelectedProduct((prev) => (prev?.id === id ? null : prev));
+    });
 
   return (
     <section
@@ -763,9 +794,8 @@ const ProductList = () => {
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
               {filteredProducts.slice(0, visibleCount).map((p, index) => {
-                const cardItem = (
+                const cardBody = (
                   <div
-                    key={p.id}
                     onClick={() => setSelectedProduct(p)}
                     className="h-full cursor-pointer"
                   >
@@ -795,10 +825,10 @@ const ProductList = () => {
 
                 return isDesktop ? (
                   <RevealOnScroll key={p.id} delay={index * 40}>
-                    {cardItem}
+                    {cardBody}
                   </RevealOnScroll>
                 ) : (
-                  <div key={p.id}>{cardItem}</div>
+                  <div key={p.id}>{cardBody}</div>
                 );
               })}
             </div>
